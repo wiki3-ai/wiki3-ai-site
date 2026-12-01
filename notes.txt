@@ -22,3 +22,8 @@ python -m nbconvert --to slides /workspaces/wiki3-ai-site/files/owners/slides.ip
 jupyter server password
 jupyter lab --port 8888
 ```
+
+
+TODO: HF_TOKEN
+TODO: LiteRT-LM
+
