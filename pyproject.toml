@@ -1,30 +1,30 @@
 [project]
 name = "wiki3-ai-site"
-version = "0.4.1"
+version = "0.5.0"
 description = "Wiki3.ai JupyterLite Site"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "anywidget>=0.9.21",
-    "folium",
-    "ipywidgets",
-    "jupyterlite<0.7.0",
-    "jupyterlite-core<0.7.0",
-    "jupyterlite-pyodide-kernel<0.7.0",
-    "jupyter-server",
-    "matplotlib",
-    "notebook<7.5.0",
-    "numpy",
-    "pandas",
-    "panel",
-    "tornado",
-    "watchfiles",
+    "anywidget>=0.11.0",
+    "folium>=1.0.0",
+    "ipywidgets>=8.1.9",
+    "jupyterlite>=0.8.7,<0.9",
+    "jupyterlite-core>=0.8.7,<0.9",
+    "jupyterlite-pyodide-kernel>=0.8.7,<0.9",
+    "jupyter-server>=2.21.1",
+    "matplotlib>=3.11.2",
+    "notebook>=7.6.5,<8",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "panel>=1.11.1",
+    "tornado>=6.6.1",
+    "watchfiles>=1.3.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pip",
-    "jupyterlab>=4.4.0,<5",
+    "jupyterlab>=4.6.6,<5",
     "nodejs",
     "nodeenv",
 ]

@@ -97,7 +97,7 @@ const container = {
                             // Preserve the full path from JupyterLite
                             const path = panel.context.path;
                             return path || 'notebook.ipynb';
-                        }, loadSettings, saveSettings).catch(err => {
+                        }, loadSettings, saveSettings).catch((err) => {
                             console.error('[wiki3-publish] Publish error:', err);
                             alert(`Publish failed: ${err.message}`);
                         });

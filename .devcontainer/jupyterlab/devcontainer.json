@@ -1,6 +1,6 @@
 {
     "name": "JupyterLab",
-    "image": "quay.io/jupyter/minimal-notebook:lab-4.5.0",
+    "image": "quay.io/jupyter/minimal-notebook:lab-4.6.6",
     "forwardPorts": [
         8888
     ],

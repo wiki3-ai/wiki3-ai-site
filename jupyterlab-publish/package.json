@@ -2,6 +2,7 @@
   "name": "@wiki3-ai/jupyterlab-publish",
   "version": "0.1.4",
   "description": "Publish JupyterLite notebooks directly to GitHub with one click",
+  "type": "module",
   "main": "dist/index.js",
   "files": [
     "labextension/**/*"
@@ -35,15 +36,15 @@
   },
   "homepage": "https://wiki3.ai",
   "dependencies": {
-    "@jupyterlab/application": "^4.4.0",
-    "@jupyterlab/notebook": "^4.4.0",
-    "@jupyterlab/apputils": "^4.4.0",
-    "@lumino/widgets": "^2.1.0"
+    "@jupyterlab/application": "^4.6.6",
+    "@jupyterlab/notebook": "^4.6.6",
+    "@jupyterlab/apputils": "^4.7.6",
+    "@lumino/widgets": "^2.11.0"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "esbuild": "^0.20.0",
-    "typescript": "^5.0.0"
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
   },
   "jupyterlab": {
     "extension": true,

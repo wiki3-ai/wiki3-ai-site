@@ -130,7 +130,7 @@ const container = {
               },
               loadSettings,
               saveSettings
-            ).catch(err => {
+            ).catch((err: any) => {
               console.error('[wiki3-publish] Publish error:', err);
               alert(`Publish failed: ${err.message}`);
             });
