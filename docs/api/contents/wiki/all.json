@@ -2,7 +2,7 @@
   "content": [
     {
       "content": null,
-      "created": "2026-12-01T11:34:27.477385Z",
+      "created": "2026-12-01T11:57:07.289632Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -16,7 +16,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T11:34:27.476628Z",
+      "created": "2026-12-01T11:57:07.288652Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -29,11 +29,11 @@
       "writable": true
     }
   ],
-  "created": "2026-12-01T11:34:27.477079Z",
+  "created": "2026-12-01T11:57:07.289162Z",
   "format": "json",
   "hash": null,
   "hash_algorithm": null,
-  "last_modified": "2026-12-01T11:34:27.477079Z",
+  "last_modified": "2026-12-01T11:57:07.289162Z",
   "mimetype": null,
   "name": "wiki",
   "path": "wiki",
