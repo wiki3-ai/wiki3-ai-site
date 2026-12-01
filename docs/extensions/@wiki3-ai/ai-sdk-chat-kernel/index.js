@@ -147257,8 +147257,9 @@ ${block.text}`
       return webllmModelsCache;
     }
     try {
-      const { prebuiltAppConfig: prebuiltAppConfig2 } = await Promise.resolve().then(() => (init_lib(), lib_exports));
-      const models = prebuiltAppConfig2.model_list.filter((m2) => m2.model_type !== "embedding").map((m2) => ({
+      const { prebuiltAppConfig: prebuiltAppConfig2, ModelType: ModelType2 } = await Promise.resolve().then(() => (init_lib(), lib_exports));
+      const isEmbedding = (m2) => m2.model_type === ModelType2?.embedding || m2.model_type === "embedding";
+      const models = prebuiltAppConfig2.model_list.filter((m2) => !isEmbedding(m2)).map((m2) => ({
         id: m2.model_id,
         displayName: m2.model_id,
         vramMB: m2.vram_required_MB,
