@@ -7918,15 +7918,15 @@ a.anchor-link {
 <p>Three local LLM providers are configured by default, other providers need configuration using the <code>%chat</code> magic.
 Initialization will be attempted in this order:</p>
 <ol>
-<li><a href="https://developer.chrome.com/docs/ai/prompt-api">Chrome/Edge AI Built-in AI</a> (<code>%chat provider built-in-ai/core</code>) requires that the, currently experimental, built-in AI feature is enabled.<ul>
+<li><a href="https://developer.chrome.com/docs/ai/prompt-api">Chrome/Edge AI Built-in AI</a> (<code>%chat provider browser-ai/core</code>) requires that the, currently experimental, built-in AI feature is enabled.<ul>
 <li>Enable experimental flag: <a href="chrome://flags/#prompt-api-for-gemini-nano">chrome://flags/#prompt-api-for-gemini-nano</a> and relaunch.</li>
 </ul>
 </li>
-<li>MLC WebLLM (<a href="https://webllm.mlc.ai/">webllm.mlc.ai</a>) Provider (<code>%chat provider built-in-ai/webllm</code>) requires that <a href="https://en.wikipedia.org/wiki/WebGPU">WebGPU</a> be available in the browser.<ul>
+<li>MLC WebLLM (<a href="https://webllm.mlc.ai/">webllm.mlc.ai</a>) Provider (<code>%chat provider browser-ai/webllm</code>) requires that <a href="https://en.wikipedia.org/wiki/WebGPU">WebGPU</a> be available in the browser.<ul>
 <li>Default model is <code>%chat model SmolLM2-135M-Instruct-q0f16-MLC</code>, details at (<a href="https://huggingface.co/mlc-ai/SmolLM2-135M-Instruct-q0f16-MLC">https://huggingface.co/mlc-ai/SmolLM2-135M-Instruct-q0f16-MLC</a>).</li>
 </ul>
 </li>
-<li><a href="https://huggingface.co/docs/transformers.js">HuggingFace Transformers.js</a> (<code>%chat provider built-in-ai/transformers</code>) requires that enough memory is available in the browser.<ul>
+<li><a href="https://huggingface.co/docs/transformers.js">HuggingFace Transformers.js</a> (<code>%chat provider browser-ai/transformers</code>) requires that enough memory is available in the browser.<ul>
 <li>Default model is <code>%chat model HuggingFaceTB/SmolLM2-360M-Instruct</code>, details at (<a href="https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct">https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct</a>).</li>
 <li>Unfortunately there are many common mobile devices and browsers that Transformers.js doesn't work in yet so "Aw snap!" is a common occurence.</li>
 </ul>
@@ -7934,7 +7934,7 @@ Initialization will be attempted in this order:</p>
 </ol>
 <p>Those AI SDK Providers are all by <a href="https://www.linkedin.com/in/jakob-hoeg-moerk/">Jakob Hoeg Mørk</a>.  Source at <a href="https://github.com/jakobhoeg/built-in-ai">https://github.com/jakobhoeg/built-in-ai</a> and are documented here: <a href="https://ai-sdk.dev/providers/community-providers/built-in-ai">https://ai-sdk.dev/providers/community-providers/built-in-ai</a></p>
 <h2 id="Chrome/Edge-AI-Built-in-AI-Provider">Chrome/Edge AI Built-in AI Provider<a class="anchor-link" href="#Chrome/Edge-AI-Built-in-AI-Provider">¶</a></h2><p>Chrome/Edge Built-In AI with the Prompt API (Gemini Nano) <a href="https://developer.chrome.com/docs/ai/prompt-api">https://developer.chrome.com/docs/ai/prompt-api</a>.</p>
-<p>This uses the <a href="">@built-in-ai/core</a> NPM package.</p>
+<p>This uses the <a href="https://www.npmjs.com/package/@browser-ai/core">@browser-ai/core</a> NPM package.</p>
 <p><strong>Requirements:</strong></p>
 <ul>
 <li>Chrome browser version 138+</li>
@@ -8046,10 +8046,10 @@ Essentially, I'm here to help you with a variety of text-based tasks! 😊
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [3]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-markdown"><pre><span></span>%chat provider built-in-ai/webllm
+<div class="highlight hl-markdown"><pre><span></span>%chat provider browser-ai/webllm
 </pre></div>
 </div>
 </div>
@@ -8142,10 +8142,10 @@ Pending configuration:
 <div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
 </div>
 <div class="jp-InputArea jp-Cell-inputArea">
-<div class="jp-InputPrompt jp-InputArea-prompt">In [9]:</div>
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
 <div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
 <div class="cm-editor cm-s-jupyter">
-<div class="highlight hl-markdown"><pre><span></span>%chat provider built-in-ai/transformers
+<div class="highlight hl-markdown"><pre><span></span>%chat provider browser-ai/transformers
 </pre></div>
 </div>
 </div>

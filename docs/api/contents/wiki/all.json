@@ -2,11 +2,11 @@
   "content": [
     {
       "content": null,
-      "created": "2026-09-17T00:29:11.197364Z",
+      "created": "2026-12-01T11:34:27.477385Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
-      "last_modified": "2025-12-27T07:08:02.877648Z",
+      "last_modified": "2025-12-27T07:08:02Z",
       "mimetype": "text/html",
       "name": "index.html",
       "path": "wiki/index.html",
@@ -16,11 +16,11 @@
     },
     {
       "content": null,
-      "created": "2026-09-17T00:29:11.196246Z",
+      "created": "2026-12-01T11:34:27.476628Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
-      "last_modified": "2025-12-27T07:08:02.877556Z",
+      "last_modified": "2025-12-27T07:08:02Z",
       "mimetype": "text/html",
       "name": "about.html",
       "path": "wiki/about.html",
@@ -29,11 +29,11 @@
       "writable": true
     }
   ],
-  "created": "2026-09-17T00:29:11.197011Z",
+  "created": "2026-12-01T11:34:27.477079Z",
   "format": "json",
   "hash": null,
   "hash_algorithm": null,
-  "last_modified": "2026-09-17T00:29:11.197011Z",
+  "last_modified": "2026-12-01T11:34:27.477079Z",
   "mimetype": null,
   "name": "wiki",
   "path": "wiki",

@@ -1,6 +1,6 @@
 {
     "name": "Develop with JupyterLite in JupyterLab",
-    "image": "quay.io/jupyter/minimal-notebook:lab-4.5.0",
+    "image": "quay.io/jupyter/minimal-notebook:lab-4.6.6",
     "forwardPorts": [
         8888,
         8000
@@ -20,6 +20,6 @@
         "JUPYTERLITE_PORT": "8000"
         // "RESTARTABLE": "yes"
     },
-    "postCreateCommand": "mamba install -y nodejs && git submodule update --init --recursive && pip install -e .[dev,extensions,kernels]",
+    "postCreateCommand": "mamba install -y 'nodejs>=22.12' && git submodule update --init --recursive && pip install -e .[dev,extensions,kernels]",
     "postStartCommand": "cd files && jupyter lab"
 }

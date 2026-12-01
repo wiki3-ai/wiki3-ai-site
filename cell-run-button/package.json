@@ -2,7 +2,7 @@
   "name": "@wiki3-ai/cell-run-button",
   "version": "0.1.2",
   "description": "JupyterLab extension that adds run buttons next to cell input prompts",
-
+  "type": "module",
   "main": "dist/index.js",
   "files": [
     "labextension/**/*"
@@ -18,16 +18,16 @@
     "clean": "rm -rf lib dist labextension"
   },
   "dependencies": {
-    "@jupyterlab/application": "^4.4.0",
-    "@jupyterlab/notebook": "^4.4.0",
-    "@jupyterlab/docregistry": "^4.4.0",
-    "@jupyterlab/cells": "^4.4.0",
-    "@lumino/disposable": "^2.1.0"
+    "@jupyterlab/application": "^4.6.6",
+    "@jupyterlab/notebook": "^4.6.6",
+    "@jupyterlab/docregistry": "^4.6.6",
+    "@jupyterlab/cells": "^4.6.6",
+    "@lumino/disposable": "^2.1.6"
   },
   "devDependencies": {
-    "@types/node": "^20.0.0",
-    "esbuild": "^0.20.0",
-    "typescript": "^5.0.0"
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
   },
   "jupyterlab": {
     "extension": true,

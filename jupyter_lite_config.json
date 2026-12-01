@@ -5,7 +5,7 @@
   "jupyter-lite-schema-version": 0,
   "jupyter-config-data": {
     "appName": "Wiki3.ai",
-    "appVersion": "0.3.3",
+    "appVersion": "0.5.0",
     "appUrl": "./wiki",
     "baseUrl": "./",
     "defaultKernelName": "python",
@@ -13,7 +13,7 @@
     "faviconUrl": "./lab/favicon.ico",
     "litePluginSettings": {
       "@jupyterlite/pyolite-kernel-extension:kernel": {
-        "pyodideUrl": "https://cdn.jsdelivr.net/pyodide/v0.23.4/full/pyodide.js"
+        "pyodideUrl": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/pyodide.mjs"
       }
     },
     "settingsOverrides": {

@@ -6,12 +6,27 @@ ENV JUPYTER_PORT=${JUPYTER_PORT}
 ARG APP_DIR=/app
 ENV APP_DIR=${APP_DIR}
 
+# ai-sdk-chat-kernel requires Node ^22.12 || ^24 || >=26 to build its labextension
+ARG NODE_VERSION=22.23.5
+
 RUN apt-get update && apt-get install -y \
     curl \
     git \
-    nodejs \
-    npm \
+    xz-utils \
+    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) node_arch=x64 ;; \
+      arm64) node_arch=arm64 ;; \
+      *) echo "unsupported architecture" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSLo /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${node_arch}.tar.xz"; \
+    tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --no-same-owner; \
+    rm /tmp/node.tar.xz; \
+    node --version; \
+    npm --version
 
 WORKDIR ${APP_DIR}
 COPY . ${APP_DIR}
