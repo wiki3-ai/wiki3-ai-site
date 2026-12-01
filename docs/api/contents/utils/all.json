@@ -2,7 +2,7 @@
   "content": [
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.977520Z",
+      "created": "2026-12-01T12:28:19.529499Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -16,7 +16,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.976641Z",
+      "created": "2026-12-01T12:28:19.528482Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -30,7 +30,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.975551Z",
+      "created": "2026-12-01T12:28:19.527124Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -43,11 +43,11 @@
       "writable": true
     }
   ],
-  "created": "2026-12-01T12:26:12.977146Z",
+  "created": "2026-12-01T12:28:19.529083Z",
   "format": "json",
   "hash": null,
   "hash_algorithm": null,
-  "last_modified": "2026-12-01T12:26:12.977146Z",
+  "last_modified": "2026-12-01T12:28:19.529083Z",
   "mimetype": null,
   "name": "utils",
   "path": "utils",

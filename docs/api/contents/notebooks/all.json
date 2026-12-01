@@ -2,7 +2,7 @@
   "content": [
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.934196Z",
+      "created": "2026-12-01T12:28:19.475998Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -16,7 +16,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.933049Z",
+      "created": "2026-12-01T12:28:19.473916Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -30,7 +30,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.935119Z",
+      "created": "2026-12-01T12:28:19.477178Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -44,7 +44,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.930442Z",
+      "created": "2026-12-01T12:28:19.470440Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -58,7 +58,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.929607Z",
+      "created": "2026-12-01T12:28:19.469772Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -72,7 +72,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.928740Z",
+      "created": "2026-12-01T12:28:19.469018Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -86,7 +86,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.907581Z",
+      "created": "2026-12-01T12:28:19.445693Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -100,7 +100,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.908536Z",
+      "created": "2026-12-01T12:28:19.447371Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -114,7 +114,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.931437Z",
+      "created": "2026-12-01T12:28:19.471565Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -128,7 +128,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.916693Z",
+      "created": "2026-12-01T12:28:19.456631Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -142,7 +142,7 @@
     },
     {
       "content": null,
-      "created": "2026-12-01T12:26:12.932283Z",
+      "created": "2026-12-01T12:28:19.472318Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
@@ -155,11 +155,11 @@
       "writable": true
     }
   ],
-  "created": "2026-12-01T12:26:12.934736Z",
+  "created": "2026-12-01T12:28:19.476816Z",
   "format": "json",
   "hash": null,
   "hash_algorithm": null,
-  "last_modified": "2026-12-01T12:26:12.934736Z",
+  "last_modified": "2026-12-01T12:28:19.476816Z",
   "mimetype": null,
   "name": "notebooks",
   "path": "notebooks",
