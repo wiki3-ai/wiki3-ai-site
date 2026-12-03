@@ -129,7 +129,9 @@ There are two roles, and only the first is setup:
 [**Manage Account → OAuth clients**](https://dash.cloudflare.com/?to=/:account/oauth-clients),
 or with an API token that has the `OAuth Client Write` permission — the endpoint's
 accepted-permissions list includes it even though the permissions reference page omits
-it.
+it. Create that token at
+[**API Tokens → Create Token**](https://dash.cloudflare.com/profile/api-tokens) with an
+**Account policy** and **OAuth Clients: Read + Edit**.
 
 The redirect URI is the extensionless `/host/oauth-callback` because the assets layer
 307s `oauth-callback.html` to that path. Put the returned `client_id` in
