@@ -126,22 +126,10 @@ client — only the OAuth endpoints vary on `Origin`.
 There are two roles, and only the first is setup:
 
 **Publisher (once per deployment).** Register one OAuth client in
-[**Manage Account → OAuth clients**](https://dash.cloudflare.com/?to=/:account/oauth-clients),
-or with an API token that has `OAuth Clients Write`:
-
-```bash
-curl -X POST "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/oauth_clients" \
-  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{
-    "client_name": "Wiki3 Publish",
-    "client_uri": "https://<worker-host>",
-    "grant_types": ["authorization_code"],
-    "response_types": ["code"],
-    "token_endpoint_auth_method": "none",
-    "redirect_uris": ["https://<worker-host>/host/oauth-callback"],
-    "scopes": ["workers-scripts.write", "workers-scripts.read", "account-settings.read"]
-  }'
-```
+[**Manage Account → OAuth clients**](https://dash.cloudflare.com/?to=/:account/oauth-clients).
+This is dashboard-only: no API token permission covers OAuth clients — the docs'
+`OAuth Client Write` is an account *role*, and the token permission catalog has no such
+entry.
 
 The redirect URI is the extensionless `/host/oauth-callback` because the assets layer
 307s `oauth-callback.html` to that path. Put the returned `client_id` in
@@ -149,15 +137,10 @@ The redirect URI is the extensionless `/host/oauth-callback` because the assets 
 OAuth-grantable scope, so this step cannot be done from browser code — it is the
 equivalent of registering a "Sign in with GitHub" app, not something a visitor does.
 
-The dashboard's Create client form has no prefill parameters, so `/host/setup` does the
-same job through the API: paste a token with **OAuth Clients Write**, select Create, and
-it provisions the client with the values below and saves the `client_id` to
-`localStorage` for `publish.js`. The token is used once and never stored. The setup page
-also lists the values for anyone who prefers the form.
-
-No dashboard template grants that token permission, so create it with **Start from
-scratch**: name it, add **Account → OAuth Clients → Edit**, scope it to the account,
-and set a short expiry. Delete the token after the client exists.
+The form has no prefill parameters, so `/host/setup` shows the derived values, links to
+the dashboard page, and saves the resulting `client_id` to `localStorage` for
+`publish.js` — the control page then needs no code edit and visitors see a single
+Publish button.
 
 What to enter in that form (`<worker-host>` is the deployed Worker host):
 

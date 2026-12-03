@@ -8,6 +8,7 @@
   code{overflow-wrap:anywhere}
   input{padding:.4rem .55rem;font:inherit;border:1px solid #c3cec0;border-radius:4px;width:100%;max-width:34rem}
   button{padding:.5rem 1.1rem;font:inherit;font-weight:650;color:#fff;background:#176b4a;border:1px solid #176b4a;border-radius:6px;cursor:pointer}
+  a.button{display:inline-block;padding:.5rem 1.1rem;font-weight:650;color:#fff;background:#176b4a;border-radius:6px;text-decoration:none}
   button:disabled{opacity:.6;cursor:progress}
   .muted{color:#536054;font-size:.92rem}
   #status[data-state="error"]{color:#a03030}
@@ -20,16 +21,15 @@
 <p class="muted">One-time step for whoever runs this deployment. Visitors never see this page —
 they only click <b>Publish</b> and approve Cloudflare's consent screen.</p>
 
-<p>Create an API token with <b>Account → OAuth Clients → Edit</b> at
-<a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">dash.cloudflare.com/profile/api-tokens</a>,
-paste it here, and select Create. The token is used once and is never stored.</p>
-<p class="muted">No template grants this: choose <b>Start from scratch</b>, give the token a name,
-add the permission <b>Account → OAuth Clients → Edit</b>, scope it to one account, and
-set a short expiry. Revoke it once setup is done.</p>
+<p><a class="button" href="https://dash.cloudflare.com/?to=/:account/oauth-clients" target="_blank" rel="noopener">Open OAuth clients ↗</a></p>
+<p class="muted">Cloudflare's API token permissions do not include OAuth clients, so this one
+time form is dashboard-only. Select <b>Create client</b> and use the values below — the
+form itself has no prefill support.</p>
 
-<p><label for="token">API token</label><br>
-<input id="token" type="password" autocomplete="off" spellcheck="false"></p>
-<p><button id="create" type="button">Create OAuth client</button></p>
+<h2>Then save the client ID</h2>
+<p><label for="client-id">Client ID</label><br>
+<input id="client-id" autocomplete="off" spellcheck="false" placeholder="from the OAuth clients page"></p>
+<p><button id="save" type="button">Save client ID</button></p>
 <p id="status" role="status"></p>
 <div id="result"></div>
 
