@@ -145,6 +145,13 @@ use the dashboard form and paste the resulting `client_id`. Either way the ID la
 a single Publish button. The dashboard form has no prefill support; the setup page
 derives the values.
 
+`/host/setup` also asks for the **Account ID**. A token scoped to one account with only
+OAuth Clients permissions cannot call `GET /accounts`, so the account has to be supplied;
+the page prefills `DEFAULT_ACCOUNT_ID` from `public/setup.js` and remembers what it was
+told. Client IDs must be 32 hex characters — `/host/` now rejects a name such as
+`browser-origin` with an explanation instead of opening a consent page that ends at
+Cloudflare's `invalid_client` error.
+
 What to enter in that form (`<worker-host>` is the deployed Worker host):
 
 | Field | Value |

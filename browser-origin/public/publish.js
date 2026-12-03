@@ -83,6 +83,12 @@ async function authorize() {
   if (!cfg.clientId) {
     throw new Error("This deployment has no OAuth client configured yet (a one-time publisher step).");
   }
+  if (!/^[0-9a-f]{32}$/i.test(cfg.clientId)) {
+    throw new Error(
+      `"${cfg.clientId}" is not a client ID — it should be 32 hex characters. ` +
+      "Copy it from Manage Account → OAuth clients, or load it from /host/setup.",
+    );
+  }
 
   const verifier = b64url(randomBytes(48));
   const state = b64url(randomBytes(16));
@@ -101,7 +107,15 @@ async function authorize() {
   setStatus("Waiting for Cloudflare consent in the popup…");
 
   return new Promise((resolve, reject) => {
-    pendingAuth = { verifier, state, resolve, reject };
+    // Cloudflare answers a bad client_id by redirecting to /oauth/error, which may
+    // render as "Page not found". Detect the closed popup so Publish recovers.
+    const watch = setInterval(() => {
+      if (!popup.closed || !pendingAuth) return;
+      clearInterval(watch);
+      pendingAuth = null;
+      reject(new Error("The sign-in window closed before Cloudflare finished. Check the client ID and scopes."));
+    }, 500);
+    pendingAuth = { verifier, state, resolve, reject, watch };
   });
 }
 
@@ -110,7 +124,8 @@ window.addEventListener("message", async (event) => {
   const msg = event.data || {};
   if (msg.type !== "wiki3-oauth") return;
 
-  const { verifier, state, resolve, reject } = pendingAuth;
+  const { verifier, state, resolve, reject, watch } = pendingAuth;
+  clearInterval(watch);
   pendingAuth = null;
 
   if (msg.error) return reject(new Error(msg.error_description || msg.error));

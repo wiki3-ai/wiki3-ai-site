@@ -6,6 +6,14 @@
 const $ = (id) => document.getElementById(id);
 const STORE = "wiki3.publish";
 
+// Deployment-specific default; change when deploying this for another account.
+const DEFAULT_ACCOUNT_ID = "2ade9b65542e01b468b8ecb5f446ae80";
+
+// Cloudflare OAuth client IDs are 32-character hex strings. Names such as
+// "browser-origin" otherwise sail through to an invalid_client error page.
+const looksLikeClientId = (s) => /^[0-9a-f]{32}$/i.test(s);
+const looksLikeAccountId = (s) => /^[0-9a-f]{32}$/i.test(s);
+
 const origin = location.origin;
 const redirectUri = origin + "/host/oauth-callback";
 
@@ -14,6 +22,7 @@ $("redirect-uri").textContent = redirectUri;
 
 const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
 if (saved.clientId) $("client-id").value = saved.clientId;
+$("account-id").value = saved.accountId || DEFAULT_ACCOUNT_ID;
 
 function setStatus(text, isError = false) {
   const el = $("status");
@@ -41,11 +50,19 @@ $("create").addEventListener("click", async () => {
 
   try {
     const auth = { authorization: `Bearer ${token}` };
-    const accounts = await relay("/accounts", { headers: auth });
-    const account = accounts[0];
-    if (!account) throw new Error("This token cannot see any account.");
 
-    const client = await relay(`/oauth-client?account=${account.id}`, {
+    // Use the typed account when valid; otherwise ask the API, which only works
+    // for tokens that can see the account list.
+    let accountId = $("account-id").value.trim();
+    if (!looksLikeAccountId(accountId)) {
+      const accounts = await relay("/accounts", { headers: auth }).catch(() => []);
+      accountId = accounts[0]?.id || "";
+    }
+    if (!accountId) {
+      throw new Error("Enter your Account ID — an account-scoped token cannot list accounts");
+    }
+
+    const client = await relay(`/oauth-client?account=${accountId}`, {
       method: "POST",
       headers: { ...auth, "content-type": "application/json" },
       body: JSON.stringify({
@@ -61,11 +78,11 @@ $("create").addEventListener("click", async () => {
 
     const clientId = client.client_id || client.id;
     $("client-id").value = clientId;
-    localStorage.setItem(STORE, JSON.stringify({ ...saved, clientId }));
+    localStorage.setItem(STORE, JSON.stringify({ ...saved, clientId, accountId }));
     $("token").value = "";
-    setStatus("Client created and saved. The Publish button is ready.");
+    setStatus(`Client created and saved (${clientId}). The Publish button is ready.`);
   } catch (e) {
-    setStatus(`${e.message} — the token needs Account → OAuth Client Write.`, true);
+    setStatus(String(e.message || e), true);
   } finally {
     button.disabled = false;
   }
@@ -74,6 +91,9 @@ $("create").addEventListener("click", async () => {
 $("save").addEventListener("click", () => {
   const clientId = $("client-id").value.trim();
   if (!clientId) return setStatus("Paste the client ID from the OAuth clients page.", true);
+  if (!looksLikeClientId(clientId)) {
+    return setStatus("That does not look like a client ID — it should be 32 hex characters, not a name.", true);
+  }
 
   localStorage.setItem(STORE, JSON.stringify({ ...saved, clientId }));
   setStatus("Saved. The Publish button on the control page is ready.");

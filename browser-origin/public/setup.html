@@ -27,6 +27,10 @@ once, never stored), or fill the dashboard form and paste the resulting client I
 <p class="muted">Create a token at
 <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">API Tokens → Create Token</a>
 (Account policy → search <code>OAuth</code> → OAuth Clients: Read + Edit).</p>
+<p><label for="account-id">Account ID</label><br>
+<input id="account-id" spellcheck="false" autocomplete="off" placeholder="32 hex characters from the dashboard URL"></p>
+<p class="muted">Account-scoped tokens cannot list accounts, so this is needed
+whenever the token only has OAuth Clients permissions.</p>
 <p><label for="token">API token</label><br>
 <input id="token" type="password" autocomplete="off" spellcheck="false"></p>
 <p><button id="create" type="button">Create OAuth client</button></p>
