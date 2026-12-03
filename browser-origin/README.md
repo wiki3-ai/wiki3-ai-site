@@ -126,8 +126,8 @@ client — only the OAuth endpoints vary on `Origin`.
 There are two roles, and only the first is setup:
 
 **Publisher (once per deployment).** Register one OAuth client in
-**Manage Account → OAuth clients**, or with an API token that has `OAuth Clients
-Write`:
+[**Manage Account → OAuth clients**](https://dash.cloudflare.com/?to=/:account/oauth-clients),
+or with an API token that has `OAuth Clients Write`:
 
 ```bash
 curl -X POST "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/oauth_clients" \
@@ -148,6 +148,22 @@ The redirect URI is the extensionless `/host/oauth-callback` because the assets 
 `DEFAULT_CLIENT_ID` at the top of `public/publish.js`. `OAuth Clients Write` is not an
 OAuth-grantable scope, so this step cannot be done from browser code — it is the
 equivalent of registering a "Sign in with GitHub" app, not something a visitor does.
+
+What to enter in that form (`<worker-host>` is the deployed Worker host):
+
+| Field | Value |
+| --- | --- |
+| Client name | `Wiki3 Publish` |
+| Client URL | `https://<worker-host>` |
+| Response type | `code` |
+| Grant type | `authorization_code` |
+| Token authentication method | `none` (PKCE) |
+| Redirect URL | `https://<worker-host>/host/oauth-callback` |
+| Scopes | Workers Scripts Write, Workers Scripts Read, Account Settings Read |
+| Visibility | private is fine while testing; public requires the `TXT` verification |
+
+For the live demo that is `https://wiki3-browser-origin.jim-2ad.workers.dev` with
+redirect `https://wiki3-browser-origin.jim-2ad.workers.dev/host/oauth-callback`.
 
 **Visitor (every publish).** Open `/host/`, mount a folder, select **Publish**, approve
 the Cloudflare consent screen. Nothing is typed; a public PKCE client ID is not a

@@ -16,6 +16,7 @@ const COMPAT_DATE = "2026-11-01";
 // A public PKCE client has no secret, so the ID is safe to ship in the bundle.
 // Visitors never see or set this — they only approve the consent screen.
 const DEFAULT_CLIENT_ID = "";
+const OAUTH_CLIENTS_URL = "https://dash.cloudflare.com/?to=/:account/oauth-clients";
 
 let accessToken = null; // memory only: no localStorage, no cookie
 let pendingAuth = null;
@@ -41,9 +42,18 @@ async function s256(verifier) {
   return b64url(digest);
 }
 
-function setStatus(text, isError = false) {
+function setStatus(text, isError = false, link) {
   const el = $("publish-status");
-  el.textContent = text;
+  el.replaceChildren();
+  el.append(text);
+  if (link) {
+    const a = document.createElement("a");
+    a.href = link.href;
+    a.textContent = link.label;
+    a.target = "_blank";
+    a.rel = "noopener";
+    el.append(" ", a);
+  }
   el.dataset.state = isError ? "error" : "ok";
 }
 
@@ -240,7 +250,10 @@ window.addEventListener("DOMContentLoaded", () => {
   $("client-id").value = queryClientId() || saved.clientId || DEFAULT_CLIENT_ID;
   if (saved.workerName) $("worker-name").value = saved.workerName;
   if (!config().clientId) {
-    setStatus("Publisher setup pending: register an OAuth client once, then set DEFAULT_CLIENT_ID in publish.js.");
+    setStatus("Publisher setup pending: register an OAuth client once →", false, {
+      href: OAUTH_CLIENTS_URL,
+      label: "Open OAuth clients ↗",
+    });
   }
 
   for (const id of ["client-id", "worker-name", "scopes"]) {
