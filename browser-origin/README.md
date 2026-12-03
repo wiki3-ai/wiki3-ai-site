@@ -25,7 +25,8 @@ user's own Cloudflare account.
 | `wrangler.toml` | Worker name, SQLite-backed Durable Object migration, `[assets]` binding, `DEFAULT_TUNNEL` |
 | `worker.js` | Request router, `TunnelDO` (holds the tab socket), host-page routes |
 | `public/index.html` | Host page: the tab-side UI that dials `wss://` back to this host |
-| `public/origin.js` | Tab-side server: in-memory file map, request framing |
+| `public/origin.js` | Tab-side server: request framing, generated listings, relay socket |
+| `public/blobs.js` | Content-addressed store: OPFS blobs named by SHA-256, `index.json` path index, BUD-10 URIs |
 | `public/publish.js` | One-click publish to the user's Cloudflare account (OAuth PKCE + upload) |
 | `public/oauth-callback.html` | Consent popup callback: hands the code back to the opener |
 
@@ -243,6 +244,13 @@ publish artifact named `/index.html` from being shadowed by the host page.
 
 Host page and relay are same-origin, so `origin.js` derives `wss://` + `location.host`
 itself; `?relay=…` overrides it (used by the `relay.py` variant, which has no Worker).
+
+Mounted files live in a content-addressed store (`public/blobs.js`): blobs are OPFS files
+named by the SHA-256 of their bytes, with `index.json` beside them holding the
+`path -> hash` map. Identical files are therefore stored once, every path has a BUD-10
+`blossom:` URI, and a mounted site survives a reload without anything leaving the
+browser. `BLOSSOM.md` describes that layout and the read-only-for-now remote half
+(pb-blossom on Workers + R2).
 
 ## Integrating with the Publish button
 

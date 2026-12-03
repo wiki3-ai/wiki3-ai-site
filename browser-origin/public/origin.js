@@ -1,11 +1,13 @@
 // origin.js -- runs inside the browser tab and is the actual web server.
-// The tab dials the configured relay, receives proxied HTTP requests, answers
-// them from an in-browser file map,
-// and streams the responses back. No files ever touch a disk on any server.
+// The tab dials the configured relay, receives proxied HTTP requests, answers them
+// from its own content-addressed store, and streams the responses back. No files ever
+// touch a disk on any server.
+
+import { openStore } from "./blobs.js";
 
 const RELAY_URL = window.RELAY_URL || "ws://127.0.0.1:9222";
 
-// ---- the site (in-memory filesystem) -------------------------------------
+// ---- the site --------------------------------------------------------------
 const MIME = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8", ".json": "application/json",
@@ -14,25 +16,34 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8", ".wasm": "application/wasm",
 };
 
-const FS = new Map(); // path -> {data: Uint8Array, type: string, demo: boolean}
+// Blobs are OPFS files named by their SHA-256; the path index lives beside them, so
+// a site survives a reload and identical files are stored once.
+const store = await openStore();
 
 // `demo` marks the built-in placeholder site, so real files can take over "/".
 function put(path, data, type, { demo = false } = {}) {
   if (typeof data === "string") data = new TextEncoder().encode(data);
-  FS.set(path, { data, type: type || MIME[ext(path)] || "application/octet-stream", demo });
-  window.dispatchEvent(new Event("origin-files-changed"));
+  const job = store.set(path, data, type || MIME[ext(path)] || "application/octet-stream", { demo });
+  job.then(() => window.dispatchEvent(new Event("origin-files-changed"))).catch(() => {});
+  return job;
 }
 const ext = (p) => { const m = p.match(/\.[^.]*$/); return m ? m[0].toLowerCase() : ""; };
 // Real mounted files only; the demo placeholders are not part of the user's site.
 function listFiles() {
-  return [...FS.entries()].filter(([, entry]) => !entry.demo).map(([p]) => p).sort((a, b) => a.localeCompare(b));
+  return store.paths();
 }
 
 // Everything needed to reproduce the site elsewhere (publish, export).
-function snapshot({ includeDemo = false } = {}) {
-  return [...FS.entries()]
-    .filter(([, entry]) => includeDemo || !entry.demo)
-    .map(([path, entry]) => ({ path, type: entry.type, data: entry.data }));
+async function snapshot({ includeDemo = false } = {}) {
+  return store.snapshot({ includeDemo });
+}
+
+async function storeStats() {
+  return store.stats();
+}
+
+function blossomURIFor(path, hints) {
+  return store.uriFor(path, hints);
 }
 
 // Mount a <input webkitdirectory> / drag-drop FileList. A picked folder is served
@@ -57,14 +68,14 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const normalizeDir = (p) => (p === "/" ? "/" : p.replace(/\/+$/, "") || "/");
-const hasMounted = () => [...FS.values()].some((f) => !f.demo);
+const hasMounted = () => store.list().some((entry) => !entry.demo);
 
 // Immediate children of a directory, ignoring the built-in demo placeholder.
 function childrenOf(dir) {
   const prefix = dir === "/" ? "/" : dir + "/";
   const files = [], dirs = new Set();
-  for (const [p, entry] of FS) {
-    if (entry.demo || !p.startsWith(prefix)) continue;
+  for (const { path: p, demo } of store.list()) {
+    if (demo || !p.startsWith(prefix)) continue;
     const rest = p.slice(prefix.length);
     if (!rest) continue;
     const slash = rest.indexOf("/");
@@ -105,7 +116,8 @@ async function handleRequest(req) {
   const path = decodeURIComponent(url.pathname);
   const isDir = path.endsWith("/") || !ext(path);
   const dir = normalizeDir(path);
-  let file = isDir ? FS.get(dir === "/" ? "/index.html" : dir + "/index.html") : FS.get(path);
+  const indexPath = dir === "/" ? "/index.html" : dir + "/index.html";
+  let file = await store.bytes(isDir ? indexPath : path);
   // The demo page yields "/" to the mounted files once there are any.
   if (file?.demo && hasMounted()) file = null;
   if (!file && isDir) {
@@ -121,8 +133,8 @@ async function handleRequest(req) {
     "cache-control": "no-cache",
     "x-served-by": "browser-tab",
   };
-  log(`${req.method} ${path} -> 200 (${file.data.length} B)`);
-  return { status: 200, headers, body_b64: b64(file.data) };
+  log(`${req.method} ${path} -> 200 (${file.bytes.length} B)`);
+  return { status: 200, headers, body_b64: b64(file.bytes) };
 }
 
 function b64(u8) {
@@ -154,11 +166,16 @@ const $ = (id) => document.getElementById(id);
 function setStatus(s) { const el = $("status"); if (el) el.textContent = s; }
 function log(m) { const el = $("log"); if (el) el.value = `[${new Date().toLocaleTimeString()}] ${m}\n` + el.value; }
 
-window.addEventListener("DOMContentLoaded", () => {
+// Opening OPFS is a top-level await, which does not hold back DOMContentLoaded, so
+// the listener has to cope with the event having already fired.
+function boot() {
   connect();
   $("files")?.addEventListener("change", (e) => mountFiles(e.target.files));
   document.body.addEventListener("dragover", (e) => e.preventDefault());
   document.body.addEventListener("drop", (e) => { e.preventDefault(); mountFiles(e.dataTransfer.files); });
-});
+}
 
-export { put, mountFiles, listFiles, snapshot, handleRequest };
+if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", boot);
+else boot();
+
+export { put, mountFiles, listFiles, snapshot, storeStats, blossomURIFor, handleRequest };

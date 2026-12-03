@@ -5,7 +5,7 @@
 // The token exchange and the Worker upload go through worker.js under /host/api/:
 // api.cloudflare.com sends no CORS headers, so the same-origin Worker relays them.
 
-import { snapshot } from "./origin.js";
+import { snapshot, storeStats } from "./origin.js";
 
 const AUTH_URL = "https://dash.cloudflare.com/oauth2/auth";
 const RELAY = "/host/api";
@@ -342,8 +342,9 @@ async function deployAssets(files, account, workerName) {
 }
 
 async function deploy() {
-  const files = snapshot();
+  const files = await snapshot();
   if (!files.length) throw new Error("Mount a folder first — there is nothing to publish.");
+  const stats = await storeStats();
 
   const account = await pickAccount();
   const { workerName } = config();
@@ -386,7 +387,7 @@ async function deploy() {
     link.rel = "noopener";
     result.append(link);
   }
-  setStatus(`Published to ${account.name || account.id}.`);
+  setStatus(`Published to ${account.name || account.id} — ${stats.files} file(s), ${stats.blobs} unique blob(s).`);
 }
 
 window.addEventListener("DOMContentLoaded", () => {
