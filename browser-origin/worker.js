@@ -18,6 +18,12 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
 
+    // Same-origin relay for the Publish button. The browser cannot call
+    // api.cloudflare.com directly (it sends no CORS headers), and the OAuth token
+    // endpoint only accepts registered origins, so the host page posts here and
+    // this Worker forwards with the user's own bearer token. Nothing is stored.
+    if (url.pathname.startsWith("/host/api/")) return publishApi(req, url);
+
     // Host UI lives on the worker itself, so the tab needs nothing local.
     if (url.pathname === "/host" || url.pathname.startsWith("/host/")) {
       return hostPage(req, env, url);
@@ -64,6 +70,70 @@ function hostPage(req, env, url) {
   // (Asking for "/index.html" would 307 straight back to "/", i.e. the tunnel root.)
   assetUrl.pathname = url.pathname.slice("/host".length) || "/";
   return env.HOST_PAGE.fetch(new Request(assetUrl, req));
+}
+
+// Publish relay. Routes are same-origin with the host page, so no CORS headers
+// are involved; `authorization` is forwarded verbatim and never logged.
+async function publishApi(req, url) {
+  const API = "https://api.cloudflare.com/client/v4";
+  const json = (status, body) => new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+  const forward = async (upstream) => new Response(upstream.body, {
+    status: upstream.status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+  const auth = req.headers.get("authorization") || "";
+  const account = url.searchParams.get("account") || "";
+  const name = url.searchParams.get("name") || "";
+
+  try {
+    switch (url.pathname) {
+      case "/host/api/token": {
+        if (req.method !== "POST") return json(405, { error: "POST only" });
+        return forward(await fetch("https://dash.cloudflare.com/oauth2/token", {
+          method: "POST",
+          headers: {
+            "content-type": req.headers.get("content-type") || "application/x-www-form-urlencoded",
+            accept: "application/json",
+          },
+          body: await req.arrayBuffer(),
+        }));
+      }
+      case "/host/api/accounts": {
+        if (!auth) return json(401, { error: "missing bearer token" });
+        return forward(await fetch(`${API}/accounts`, { headers: { authorization: auth } }));
+      }
+      case "/host/api/subdomain": {
+        if (!auth) return json(401, { error: "missing bearer token" });
+        if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        return forward(await fetch(`${API}/accounts/${account}/workers/subdomain`, {
+          headers: { authorization: auth },
+        }));
+      }
+      case "/host/api/deploy": {
+        if (req.method !== "PUT") return json(405, { error: "PUT only" });
+        if (!auth) return json(401, { error: "missing bearer token" });
+        if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        // Workers script names are lowercase alphanumerics and dashes.
+        if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) return json(400, { error: "bad worker name" });
+        return forward(await fetch(`${API}/accounts/${account}/workers/scripts/${name}`, {
+          method: "PUT",
+          headers: {
+            authorization: auth,
+            // The multipart boundary must reach the API unchanged.
+            "content-type": req.headers.get("content-type") || "",
+          },
+          body: await req.arrayBuffer(),
+        }));
+      }
+      default:
+        return json(404, { error: "unknown publish route" });
+    }
+  } catch (e) {
+    return json(502, { error: `relay failed: ${e}` });
+  }
 }
 
 export class TunnelDO {

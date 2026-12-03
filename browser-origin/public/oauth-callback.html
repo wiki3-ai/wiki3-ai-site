@@ -1,0 +1,29 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Cloudflare consent — returning to the editor</title>
+<style>body{font-family:system-ui;margin:2rem;max-width:32rem;line-height:1.5}code{overflow-wrap:anywhere}</style>
+</head><body>
+<p id="msg">Finishing sign-in…</p>
+<script>
+  // This page only carries the authorization code back to the opener and closes.
+  // It is same-origin with the host page, so a strict targetOrigin is enough.
+  const params = new URLSearchParams(location.search);
+  const payload = {
+    type: "wiki3-oauth",
+    code: params.get("code") || undefined,
+    state: params.get("state") || undefined,
+    error: params.get("error") || undefined,
+    error_description: params.get("error_description") || undefined,
+  };
+
+  if (window.opener) {
+    window.opener.postMessage(payload, location.origin);
+    document.getElementById("msg").textContent = payload.error
+      ? "Authorization failed: " + params.get("error_description")
+      : "Signed in. You can close this window.";
+    if (!payload.error) setTimeout(() => window.close(), 600);
+  } else {
+    document.getElementById("msg").textContent =
+      "Open this page from the Publish button; there is nothing to do here.";
+  }
+</script>
+</body></html>

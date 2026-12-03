@@ -28,6 +28,13 @@ function listFiles() {
   return [...FS.entries()].filter(([, entry]) => !entry.demo).map(([p]) => p).sort((a, b) => a.localeCompare(b));
 }
 
+// Everything needed to reproduce the site elsewhere (publish, export).
+function snapshot({ includeDemo = false } = {}) {
+  return [...FS.entries()]
+    .filter(([, entry]) => includeDemo || !entry.demo)
+    .map(([path, entry]) => ({ path, type: entry.type, data: entry.data }));
+}
+
 // Mount a <input webkitdirectory> / drag-drop FileList. A picked folder is served
 // at "/" with its own name stripped, the way a static host serves a folder.
 function mountFiles(files) {
@@ -154,4 +161,4 @@ window.addEventListener("DOMContentLoaded", () => {
   document.body.addEventListener("drop", (e) => { e.preventDefault(); mountFiles(e.dataTransfer.files); });
 });
 
-export { put, mountFiles, listFiles, handleRequest };
+export { put, mountFiles, listFiles, snapshot, handleRequest };

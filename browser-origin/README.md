@@ -26,6 +26,8 @@ user's own Cloudflare account.
 | `worker.js` | Request router, `TunnelDO` (holds the tab socket), host-page routes |
 | `public/index.html` | Host page: the tab-side UI that dials `wss://` back to this host |
 | `public/origin.js` | Tab-side server: in-memory file map, request framing |
+| `public/publish.js` | One-click publish to the user's Cloudflare account (OAuth PKCE + upload) |
+| `public/oauth-callback.html` | Consent popup callback: hands the code back to the opener |
 
 ## Deploy
 
@@ -114,6 +116,39 @@ the blast radius matters. Users can revoke at **Manage Account → Authorized ap
 Domain verification (`TXT` record with `cloudflare_oauth_client_publisher=…`) is
 required before the client can be made public; private clients only work for members
 of the owning account.
+
+### Publish from this tab (implemented)
+
+`public/publish.js` carries the flow above and `worker.js` supplies a same-origin
+relay, because `api.cloudflare.com` sends no CORS headers even for a registered
+client — only the OAuth endpoints vary on `Origin`.
+
+1. Register an OAuth client with:
+   - redirect URI `https://<worker-host>/host/oauth-callback` (the assets layer
+     serves `oauth-callback.html` at that extensionless path),
+   - token endpoint auth `none` and PKCE `S256`,
+   - Workers Scripts write and Account read scopes.
+2. Open `/host/`, mount a folder, paste the client ID, and select **Publish**.
+
+The tab opens a consent popup, then calls the relay:
+
+| Route | Purpose |
+| --- | --- |
+| `POST /host/api/token` | Forwards the PKCE code exchange to `dash.cloudflare.com/oauth2/token` |
+| `GET /host/api/accounts` | Lists accounts the token can act on |
+| `GET /host/api/subdomain?account=…` | Resolves the `workers.dev` subdomain for the result link |
+| `PUT /host/api/deploy?account=…&name=…` | Forwards the multipart Worker upload |
+
+The uploaded artifact is one generated Worker (`buildWorkerSource` in `publish.js`)
+with the files base64-inlined, so publishing is a single PUT with no separate assets
+upload. Free-plan script size limits apply (3 MiB compressed), there is no custom
+domain step, and the result is served at `<name>.<subdomain>.workers.dev`.
+
+Relay rules: `authorization` is forwarded verbatim and never logged or stored; only
+the four routes above exist; account IDs must be 32 hex characters and Worker names
+match `[a-z0-9-]`. The access token lives in the tab's memory and disappears on
+reload, so a publish after reload asks for consent again (add `offline_access` for a
+refresh token if that becomes annoying).
 
 ### With Wrangler (optional)
 
