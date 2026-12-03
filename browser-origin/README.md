@@ -126,10 +126,10 @@ client — only the OAuth endpoints vary on `Origin`.
 There are two roles, and only the first is setup:
 
 **Publisher (once per deployment).** Register one OAuth client in
-[**Manage Account → OAuth clients**](https://dash.cloudflare.com/?to=/:account/oauth-clients).
-This is dashboard-only: no API token permission covers OAuth clients — the docs'
-`OAuth Client Write` is an account *role*, and the token permission catalog has no such
-entry.
+[**Manage Account → OAuth clients**](https://dash.cloudflare.com/?to=/:account/oauth-clients),
+or with an API token that has the `OAuth Client Write` permission — the endpoint's
+accepted-permissions list includes it even though the permissions reference page omits
+it.
 
 The redirect URI is the extensionless `/host/oauth-callback` because the assets layer
 307s `oauth-callback.html` to that path. Put the returned `client_id` in
@@ -137,10 +137,11 @@ The redirect URI is the extensionless `/host/oauth-callback` because the assets 
 OAuth-grantable scope, so this step cannot be done from browser code — it is the
 equivalent of registering a "Sign in with GitHub" app, not something a visitor does.
 
-The form has no prefill parameters, so `/host/setup` shows the derived values, links to
-the dashboard page, and saves the resulting `client_id` to `localStorage` for
-`publish.js` — the control page then needs no code edit and visitors see a single
-Publish button.
+`/host/setup` offers both: paste a token with that permission to create the client, or
+use the dashboard form and paste the resulting `client_id`. Either way the ID lands in
+`localStorage` for `publish.js`, so the control page needs no code edit and visitors see
+a single Publish button. The dashboard form has no prefill support; the setup page
+derives the values.
 
 What to enter in that form (`<worker-host>` is the deployed Worker host):
 

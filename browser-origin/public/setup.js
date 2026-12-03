@@ -21,6 +21,56 @@ function setStatus(text, isError = false) {
   el.dataset.state = isError ? "error" : "ok";
 }
 
+async function relay(path, init = {}) {
+  const res = await fetch("/host/api" + path, init);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    const detail = (data.errors || []).map((e) => e.message).join("; ");
+    throw new Error(detail || data.error || `request failed (${res.status})`);
+  }
+  return data.result;
+}
+
+$("create").addEventListener("click", async () => {
+  const token = $("token").value.trim();
+  if (!token) return setStatus("Paste an API token first.", true);
+
+  const button = $("create");
+  button.disabled = true;
+  setStatus("Creating the OAuth client…");
+
+  try {
+    const auth = { authorization: `Bearer ${token}` };
+    const accounts = await relay("/accounts", { headers: auth });
+    const account = accounts[0];
+    if (!account) throw new Error("This token cannot see any account.");
+
+    const client = await relay(`/oauth-client?account=${account.id}`, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Wiki3 Publish",
+        client_uri: origin,
+        grant_types: ["authorization_code"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+        redirect_uris: [redirectUri],
+        scopes: ["workers-scripts.write", "workers-scripts.read", "account-settings.read"],
+      }),
+    });
+
+    const clientId = client.client_id || client.id;
+    $("client-id").value = clientId;
+    localStorage.setItem(STORE, JSON.stringify({ ...saved, clientId }));
+    $("token").value = "";
+    setStatus("Client created and saved. The Publish button is ready.");
+  } catch (e) {
+    setStatus(`${e.message} — the token needs Account → OAuth Client Write.`, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 $("save").addEventListener("click", () => {
   const clientId = $("client-id").value.trim();
   if (!clientId) return setStatus("Paste the client ID from the OAuth clients page.", true);

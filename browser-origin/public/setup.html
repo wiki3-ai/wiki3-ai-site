@@ -21,12 +21,17 @@
 <p class="muted">One-time step for whoever runs this deployment. Visitors never see this page —
 they only click <b>Publish</b> and approve Cloudflare's consent screen.</p>
 
-<p><a class="button" href="https://dash.cloudflare.com/?to=/:account/oauth-clients" target="_blank" rel="noopener">Open OAuth clients ↗</a></p>
-<p class="muted">Cloudflare's API token permissions do not include OAuth clients, so this one
-time form is dashboard-only. Select <b>Create client</b> and use the values below — the
-form itself has no prefill support.</p>
+<h2>Create the client</h2>
+<p class="muted">Either paste an API token with <b>Account → OAuth Client Write</b> (used
+once, never stored), or fill the dashboard form and paste the resulting client ID.</p>
+<p><label for="token">API token</label><br>
+<input id="token" type="password" autocomplete="off" spellcheck="false"></p>
+<p><button id="create" type="button">Create OAuth client</button></p>
 
-<h2>Then save the client ID</h2>
+<p><a class="button" href="https://dash.cloudflare.com/?to=/:account/oauth-clients" target="_blank" rel="noopener">Open OAuth clients ↗</a></p>
+<p class="muted">The dashboard form has no prefill support, so it uses the values below.</p>
+
+<h2>Save the client ID</h2>
 <p><label for="client-id">Client ID</label><br>
 <input id="client-id" autocomplete="off" spellcheck="false" placeholder="from the OAuth clients page"></p>
 <p><button id="save" type="button">Save client ID</button></p>
