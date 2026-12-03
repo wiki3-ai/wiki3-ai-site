@@ -21,6 +21,7 @@ let accessToken = null; // memory only: no localStorage, no cookie
 let pendingAuth = null;
 
 const $ = (id) => document.getElementById(id);
+const isClientId = (s) => /^[0-9a-f]{32}$/i.test(s);
 const queryClientId = () => new URLSearchParams(location.search).get("client_id") || "";
 const config = () => ({
   clientId: $("client-id").value.trim() || queryClientId() || DEFAULT_CLIENT_ID,
@@ -83,7 +84,7 @@ async function authorize() {
   if (!cfg.clientId) {
     throw new Error("This deployment has no OAuth client configured yet (a one-time publisher step).");
   }
-  if (!/^[0-9a-f]{32}$/i.test(cfg.clientId)) {
+  if (!isClientId(cfg.clientId)) {
     throw new Error(
       `"${cfg.clientId}" is not a client ID — it should be 32 hex characters. ` +
       "Copy it from Manage Account → OAuth clients, or load it from /host/setup.",
@@ -268,6 +269,12 @@ window.addEventListener("DOMContentLoaded", () => {
       href: "/host/setup",
       label: "Open publisher setup ↗",
     });
+  } else if (!isClientId(config().clientId)) {
+    setStatus(
+      `Stored client ID "${config().clientId}" is not valid (32 hex characters).`,
+      true,
+      { href: "/host/setup", label: "Fix publisher setup ↗" },
+    );
   }
 
   for (const id of ["client-id", "worker-name", "scopes"]) {
@@ -284,7 +291,12 @@ window.addEventListener("DOMContentLoaded", () => {
       if (!accessToken) accessToken = await authorize();
       await deploy();
     } catch (e) {
-      setStatus(String(e.message || e), true);
+      const message = String(e.message || e);
+      setStatus(
+        message,
+        true,
+        message.includes("not a client ID") ? { href: "/host/setup", label: "Open publisher setup ↗" } : undefined,
+      );
       accessToken = null;
     } finally {
       button.disabled = false;

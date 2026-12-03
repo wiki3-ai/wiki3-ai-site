@@ -21,6 +21,12 @@ $("client-uri").textContent = origin;
 $("redirect-uri").textContent = redirectUri;
 
 const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
+if (saved.clientId && !looksLikeClientId(saved.clientId)) {
+  const bogus = saved.clientId;
+  delete saved.clientId;
+  localStorage.setItem(STORE, JSON.stringify(saved));
+  setStatus(`Cleared the saved value "${bogus}" — it was not a client ID.`);
+}
 if (saved.clientId) $("client-id").value = saved.clientId;
 $("account-id").value = saved.accountId || DEFAULT_ACCOUNT_ID;
 
