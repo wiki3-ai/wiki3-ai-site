@@ -14,8 +14,12 @@
  * Something has to terminate a browser-safe WebSocket hop — this is that something.
  * See ./README.md.
  */
+import { verifyEvent } from "nostr-tools/pure";
+import { BLOSSOM_PREFIX } from "./blossom.js";
+import { blossomRoute } from "./blossom-r2.js";
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
 
     // Same-origin relay for the Publish button. The browser cannot call
@@ -29,11 +33,33 @@ export default {
       return hostPage(req, env, url);
     }
 
+    // Content-addressed blob store. It has to be mounted on a prefix of its own:
+    // Blossom wants `GET /<sha256>` at the root, and every other path belongs to the
+    // tunnel. Clients are pointed at `<origin>/blossom`.
+    if (url.pathname === BLOSSOM_PREFIX || url.pathname.startsWith(BLOSSOM_PREFIX + "/")) {
+      return blossomRoute(req, env, ctx, url, verifyEvent);
+    }
+
     const doId = env.TUNNELS.idFromName(tunnelIdFor(url, env));
     const stub = env.TUNNELS.get(doId);
     // Forward the ORIGINAL request: rebuilding it as `new Request(req)` drops the
     // WebSocket upgrade state, breaking the tab's wss:// handshake.
     return stub.fetch(req);
+  },
+
+  // Expired blobs are also filtered on read; this is what actually frees the bytes.
+  async scheduled(controller, env) {
+    if (!env.R2) return;
+    const now = Math.floor(Date.now() / 1000);
+    let cursor;
+    do {
+      const listed = await env.R2.list({ cursor, include: ["customMetadata"] });
+      for (const object of listed.objects) {
+        const expiresAt = Number(object.customMetadata?.expireAt || 0);
+        if (expiresAt && expiresAt < now) await env.R2.delete(object.key);
+      }
+      cursor = listed.truncated ? listed.cursor : undefined;
+    } while (cursor);
   },
 };
 

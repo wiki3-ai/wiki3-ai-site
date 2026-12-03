@@ -1,0 +1,157 @@
+// R2-backed handlers for the routes in blossom.js. Split out so the auth/CORS
+// helpers stay small, and so this file is the only place that touches the bucket.
+import {
+  BLOSSOM_PREFIX, HEX64, PREFLIGHT, authorize, headers, descriptor, isExpired,
+  expirationFor, json, text,
+} from "./blossom.js";
+
+export async function blossomRoute(req, env, ctx, url, verify) {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: PREFLIGHT });
+  if (!env.R2) {
+    return text(503, "No R2 binding. Add [[r2_buckets]] binding = \"R2\" to wrangler.toml.\n");
+  }
+
+  const rest = url.pathname.slice(BLOSSOM_PREFIX.length) || "/";
+
+  try {
+    if (rest === "/" || rest === "") {
+      return json(200, {
+        server: "wiki3-blossom",
+        version: "1.0.0",
+        supported_buds: [1, 2, 6, 11, 12],
+      });
+    }
+    if (req.method === "PUT" && rest === "/upload") return await upload(req, env, ctx, verify);
+    if (req.method === "GET" && rest.startsWith("/list/")) return await list(rest.slice(6), env);
+
+    const hash = rest.slice(1);
+    if (HEX64.test(hash)) {
+      if (req.method === "GET") return await get(req, env, ctx, hash);
+      if (req.method === "HEAD") return await head(env, ctx, hash);
+      if (req.method === "DELETE") return await remove(req, env, verify, hash);
+    }
+    return text(404, "not found\n");
+  } catch (e) {
+    return json(500, { message: "internal error", error: String(e) });
+  }
+}
+
+async function upload(req, env, ctx, verify) {
+  const auth = await authorize(req, env, verify);
+  if (!auth.ok) return json(auth.status, { message: auth.error });
+  if (!HEX64.test(auth.hash || "")) {
+    return json(400, { message: 'authorization needs an "x" tag holding the sha256 of the body' });
+  }
+  if (!req.body) return json(400, { message: "missing body" });
+
+  const type = req.headers.get("content-type") || "application/octet-stream";
+
+  // Content addressing makes re-upload pointless: if the blob is already here and
+  // has not expired, answer with its descriptor.
+  const existing = await env.R2.head(auth.hash);
+  if (existing && !isExpired(existing)) {
+    return json(200, descriptor(req, auth.hash, existing.size, existing.httpMetadata?.contentType || type,
+      Math.floor(existing.uploaded.getTime() / 1000)));
+  }
+
+  const metadata = { pubkey: auth.pubkey, type };
+  const expiresAt = expirationFor(req, env);
+  if (expiresAt) metadata.expireAt = String(expiresAt);
+
+  // Hash and store the same stream, so a body never has to fit in memory.
+  const [toStore, toHash] = req.body.tee();
+  const digest = new crypto.DigestStream("SHA-256");
+  const hashed = toHash.pipeTo(digest).then(() => digest.digest);
+  const stored = env.R2.put(auth.hash, toStore, {
+    httpMetadata: { contentType: type },
+    customMetadata: metadata,
+  });
+  const [object, bytes] = await Promise.all([stored, hashed]);
+
+  const actual = [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (actual !== auth.hash) {
+    // The signed event promised different bytes, so this object must not survive.
+    ctx?.waitUntil?.(env.R2.delete(auth.hash));
+    return json(400, { message: `hash mismatch: body is ${actual}, authorization says ${auth.hash}` });
+  }
+
+  return json(200, descriptor(req, auth.hash, object?.size ?? 0, type, Math.floor(Date.now() / 1000)));
+}
+
+async function get(req, env, ctx, hash) {
+  // Only pass `range` when the client asked for one; otherwise R2 reports a range
+  // spanning the whole object and every response would be a 206.
+  const wanted = req.headers.has("range");
+  const options = { onlyIf: req.headers };
+  if (wanted) options.range = req.headers;
+
+  const object = await env.R2.get(hash, options);
+  if (object === null) return text(404, "not found\n");
+  if (!("body" in object)) return new Response(null, { status: 304, headers: headers() });
+  if (isExpired(object)) {
+    ctx?.waitUntil?.(env.R2.delete(hash));
+    return text(404, "expired\n");
+  }
+
+  const out = new Headers(headers());
+  object.writeHttpMetadata(out);
+  out.set("etag", object.httpEtag);
+  out.set("accept-ranges", "bytes");
+
+  const range = wanted ? object.range : null;
+  if (range && "offset" in range && "length" in range) {
+    out.set("content-range", `bytes ${range.offset}-${range.offset + range.length - 1}/${object.size}`);
+  }
+  return new Response(object.body, { status: range ? 206 : 200, headers: out });
+}
+
+async function head(env, ctx, hash) {
+  const object = await env.R2.head(hash);
+  if (object === null) return text(404, "not found\n");
+  if (isExpired(object)) {
+    ctx?.waitUntil?.(env.R2.delete(hash));
+    return text(404, "expired\n");
+  }
+  const out = new Headers(headers());
+  object.writeHttpMetadata(out);
+  out.set("content-length", String(object.size));
+  out.set("etag", object.httpEtag);
+  out.set("x-sha-256", hash);
+  return new Response(null, { status: 200, headers: out });
+}
+
+async function remove(req, env, verify, hash) {
+  const auth = await authorize(req, env, verify);
+  if (!auth.ok) return json(auth.status, { message: auth.error });
+
+  const object = await env.R2.head(hash);
+  if (object === null) return text(404, "not found\n");
+  if (object.customMetadata?.pubkey !== auth.pubkey) {
+    return json(403, { message: "only the pubkey that uploaded a blob may delete it" });
+  }
+  await env.R2.delete(hash);
+  return json(200, { message: "deleted", sha256: hash });
+}
+
+async function list(pubkey, env) {
+  if (!HEX64.test(pubkey)) return json(400, { message: "list takes a 64-character hex pubkey" });
+
+  const found = [];
+  let cursor;
+  do {
+    const page = await env.R2.list({ cursor, limit: 1000, include: ["customMetadata", "httpMetadata"] });
+    for (const object of page.objects) {
+      if (object.customMetadata?.pubkey !== pubkey || isExpired(object)) continue;
+      found.push({
+        url: BLOSSOM_PREFIX + "/" + object.key,
+        sha256: object.key,
+        size: object.size,
+        type: object.customMetadata?.type || "application/octet-stream",
+        uploaded: Math.floor(object.uploaded.getTime() / 1000),
+      });
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+
+  return json(200, found);
+}

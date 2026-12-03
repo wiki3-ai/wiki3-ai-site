@@ -1,0 +1,116 @@
+// End-to-end check of the /blossom routes against a running Worker.
+//
+//   npx wrangler dev --local --port 8799      # simulates R2
+//   node test/blossom.mjs http://127.0.0.1:8799
+//
+// Signs real kind 24242 events with nostr-tools, so it exercises the same auth path a
+// browser client takes. No network access beyond the URL given.
+import { finalizeEvent, generateSecretKey, getPublicKey } from "nostr-tools/pure";
+
+const BASE = (process.argv[2] || "http://127.0.0.1:8799").replace(/\/$/, "");
+const SERVER = new URL(BASE);
+
+let failures = 0;
+const check = (name, ok, detail = "") => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : "  " + detail}`);
+  if (!ok) failures++;
+};
+
+const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const sha256 = async (bytes) => hex(await crypto.subtle.digest("SHA-256", bytes));
+
+function authEvent(secretKey, { action = "upload", hash, expiresIn = 300, server = true, extra = [] } = {}) {
+  const tags = [["t", action]];
+  if (hash) tags.push(["x", hash]);
+  tags.push(["expiration", String(Math.floor(Date.now() / 1000) + expiresIn)]);
+  if (server) tags.push(["server", SERVER.hostname]);
+  tags.push(...extra);
+  const event = finalizeEvent({
+    kind: 24242,
+    created_at: Math.floor(Date.now() / 1000),
+    tags,
+    content: action === "upload" ? "Upload" : "Delete",
+  }, secretKey);
+  // BUD-11: base64url without padding.
+  return `Nostr ${btoa(JSON.stringify(event)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+}
+
+const upload = (authorization, body, type = "text/plain") =>
+  fetch(`${BASE}/blossom/upload`, { method: "PUT", headers: { authorization, "content-type": type }, body });
+
+const body = new TextEncoder().encode("hello blossom\n");
+const hash = await sha256(body);
+const key = generateSecretKey();
+const pubkey = getPublicKey(key);
+const otherKey = generateSecretKey();
+
+// --- upload -----------------------------------------------------------------
+const first = await upload(authEvent(key, { hash }), body);
+const firstJson = await first.json().catch(() => ({}));
+check("PUT /upload accepts a signed blob", first.status === 200 && firstJson.sha256 === hash,
+  `${first.status} ${JSON.stringify(firstJson)}`);
+check("descriptor carries size and type", firstJson.size === body.length && firstJson.type === "text/plain",
+  JSON.stringify(firstJson));
+
+// --- read back ---------------------------------------------------------------
+const got = await fetch(`${BASE}/blossom/${hash}`);
+const gotBytes = new Uint8Array(await got.arrayBuffer());
+check("GET /<sha256> returns the same bytes", got.status === 200 && (await sha256(gotBytes)) === hash,
+  String(got.status));
+check("GET sets the stored content type", got.headers.get("content-type")?.startsWith("text/plain"),
+  got.headers.get("content-type"));
+
+const head = await fetch(`${BASE}/blossom/${hash}`, { method: "HEAD" });
+check("HEAD reports the hash and length",
+  head.status === 200 && head.headers.get("x-sha-256") === hash && head.headers.get("content-length") === String(body.length),
+  `${head.status} ${head.headers.get("x-sha-256")}`);
+
+const ranged = await fetch(`${BASE}/blossom/${hash}`, { headers: { range: "bytes=0-4" } });
+check("range request returns 206", ranged.status === 206 && (await ranged.text()) === "hello",
+  String(ranged.status));
+
+// --- idempotency and integrity ----------------------------------------------
+const again = await upload(authEvent(key, { hash }), body);
+check("re-upload is idempotent", again.status === 200, String(again.status));
+
+const wrongHash = await sha256(new TextEncoder().encode("something else"));
+const mismatch = await upload(authEvent(key, { hash: wrongHash }), body);
+check("hash mismatch is rejected", mismatch.status === 400, String(mismatch.status));
+check("mismatched bytes are not left behind", (await fetch(`${BASE}/blossom/${wrongHash}`)).status === 404);
+
+// --- auth rules --------------------------------------------------------------
+const noExpiry = await upload(authEvent(key, { hash, expiresIn: -400 }), body);
+check("expired authorization is rejected", noExpiry.status === 401, String(noExpiry.status));
+
+const noX = await upload(authEvent(key, {}), body);
+check("upload without an x tag is rejected", noX.status === 400, String(noX.status));
+
+const wrongAction = await upload(authEvent(key, { hash, action: "delete" }), body);
+check("delete token cannot upload", wrongAction.status === 400, String(wrongAction.status));
+
+const wrongServer = await upload(authEvent(key, { hash, server: false, extra: [["server", "elsewhere.example"]] }), body);
+check("token pinned to another server is rejected", wrongServer.status === 403, String(wrongServer.status));
+
+const anonymous = await fetch(`${BASE}/blossom/upload`, { method: "PUT", body });
+check("unauthenticated upload is rejected", anonymous.status === 401, String(anonymous.status));
+
+// --- listing and deletion ----------------------------------------------------
+const listed = await (await fetch(`${BASE}/blossom/list/${pubkey}`)).json();
+check("list returns the uploader's blob", Array.isArray(listed) && listed.some((b) => b.sha256 === hash),
+  JSON.stringify(listed).slice(0, 120));
+
+const stolen = await fetch(`${BASE}/blossom/${hash}`, {
+  method: "DELETE",
+  headers: { authorization: authEvent(otherKey, { action: "delete", hash, server: false }) },
+});
+check("another pubkey cannot delete", stolen.status === 403, String(stolen.status));
+
+const removed = await fetch(`${BASE}/blossom/${hash}`, {
+  method: "DELETE",
+  headers: { authorization: authEvent(key, { action: "delete", hash, server: false }) },
+});
+check("owner can delete", removed.status === 200, String(removed.status));
+check("deleted blob is gone", (await fetch(`${BASE}/blossom/${hash}`)).status === 404);
+
+console.log(failures ? `${failures} failure(s)` : "all checks passed");
+process.exit(failures ? 1 : 0);

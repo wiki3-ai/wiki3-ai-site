@@ -1,0 +1,15 @@
+{
+  "name": "wiki3-browser-origin",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "nostr-tools": "^2.23.3"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}

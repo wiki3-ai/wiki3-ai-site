@@ -22,11 +22,15 @@ user's own Cloudflare account.
 
 | Path | Contents |
 | --- | --- |
-| `wrangler.toml` | Worker name, SQLite-backed Durable Object migration, `[assets]` binding, `DEFAULT_TUNNEL` |
+| `wrangler.toml` | Worker name, SQLite-backed Durable Object migration, `[assets]` binding, R2 binding for blobs, `DEFAULT_TUNNEL` |
 | `worker.js` | Request router, `TunnelDO` (holds the tab socket), host-page routes |
+| `blossom.js` | CORS, BUD-11 authorization and descriptor helpers for the blob store |
+| `blossom-r2.js` | `/blossom` routes: BUD-01/02/12 against the R2 bucket |
 | `public/index.html` | Host page: the tab-side UI that dials `wss://` back to this host |
 | `public/origin.js` | Tab-side server: request framing, generated listings, relay socket |
 | `public/blobs.js` | Content-addressed store: OPFS blobs named by SHA-256, `index.json` path index, BUD-10 URIs |
+| `public/blossom.js` | Blossom client: signs kind 24242 events (NIP-07 or a local key), uploads only missing blobs |
+| `public/backup.js` | Wires **Back up blobs** to `public/blossom.js` |
 | `public/publish.js` | One-click publish to the user's Cloudflare account (OAuth PKCE + upload) |
 | `public/oauth-callback.html` | Consent popup callback: hands the code back to the opener |
 
@@ -249,8 +253,14 @@ Mounted files live in a content-addressed store (`public/blobs.js`): blobs are O
 named by the SHA-256 of their bytes, with `index.json` beside them holding the
 `path -> hash` map. Identical files are therefore stored once, every path has a BUD-10
 `blossom:` URI, and a mounted site survives a reload without anything leaving the
-browser. `BLOSSOM.md` describes that layout and the read-only-for-now remote half
-(pb-blossom on Workers + R2).
+browser. `BLOSSOM.md` describes that layout and the remote half.
+
+**Back up blobs** copies those blobs to a Blossom server on the same Worker
+(`/blossom`, BUD-01/02/06/11/12 in `blossom.js` + `blossom-r2.js`, R2 objects keyed by
+hash). It asks `HEAD /blossom/<sha256>` first, so a second press uploads nothing and an
+edit uploads one blob. Writes are signed with `window.nostr` when an extension is
+present, otherwise with a key generated once for this origin; the Advanced panel shows
+the pubkey to put in `ALLOWED_PUBKEYS`.
 
 ## Integrating with the Publish button
 

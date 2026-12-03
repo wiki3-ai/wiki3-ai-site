@@ -178,4 +178,4 @@ function boot() {
 if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", boot);
 else boot();
 
-export { put, mountFiles, listFiles, snapshot, storeStats, blossomURIFor, handleRequest };
+export { put, mountFiles, listFiles, snapshot, storeStats, blossomURIFor, handleRequest, store };

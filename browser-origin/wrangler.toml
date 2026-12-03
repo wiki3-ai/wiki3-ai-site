@@ -7,6 +7,10 @@ compatibility_date = "2026-10-01"
 # this value per deploy) to isolate them.
 [vars]
 DEFAULT_TUNNEL = "default"
+# Blossom writes: comma-separated hex pubkeys. Empty means any valid Nostr signer.
+ALLOWED_PUBKEYS = ""
+# Blossom retention. Empty means blobs stay until deleted.
+DEFAULT_EXPIRE_SECONDS = ""
 
 # The host page is served by the Worker itself, so the tab needs no local server.
 # `run_worker_first` keeps /host/* routing in worker.js instead of shadowing the
@@ -18,6 +22,16 @@ run_worker_first = true
 
 [durable_objects]
 bindings = [{ name = "TUNNELS", class_name = "TunnelDO" }]
+
+# Content-addressed blob store served at /blossom (BUD-01/02/06/11/12). Blobs are R2
+# objects whose key is the SHA-256 of their bytes. Local `wrangler dev` simulates it.
+[[r2_buckets]]
+binding = "R2"
+bucket_name = "wiki3-blossom"
+
+# Expired blobs (`X-Expire-Seconds` uploads) are filtered on read and swept here.
+[triggers]
+crons = ["0 3 * * *"]
 
 [[migrations]]
 tag = "v1"

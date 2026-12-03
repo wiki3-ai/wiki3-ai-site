@@ -19,13 +19,14 @@
   #top-files{display:flex;flex-wrap:wrap;gap:.4rem .8rem;list-style:none;padding:0;margin:.4rem 0 1rem}
   #top-files a{display:inline-block;padding:.15rem .55rem;border:1px solid #c3cec0;border-radius:999px;text-decoration:none}
   #empty-top{color:#697469}
-  #publish-status[data-state="error"]{color:#a03030}
+  #publish-status[data-state="error"],#blossom-status[data-state="error"]{color:#a03030}
   .fields{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:.45rem .75rem;align-items:center;max-width:36rem}
   .fields input{padding:.35rem .5rem;font:inherit;border:1px solid #c3cec0;border-radius:4px;min-width:0}
   .fields select{padding:.35rem .5rem;font:inherit;border:1px solid #c3cec0;border-radius:4px;min-width:0;background:#fff}
   button.primary{padding:.5rem 1.1rem;font:inherit;font-weight:650;color:#fff;background:#176b4a;border:1px solid #176b4a;border-radius:6px;cursor:pointer}
   button.primary:disabled{opacity:.6;cursor:progress}
   #publish-status{margin-left:.75rem}
+  #blossom-status{margin-left:.75rem}
   .muted{color:#536054;font-size:.9rem}
   #file-tree{padding-left:1.25rem;line-height:1.8;overflow-wrap:anywhere}
   #file-tree ul{padding-left:1.25rem;list-style-type:none}
@@ -75,6 +76,23 @@
   <p id="empty-tree">No files loaded yet.</p>
   <ul id="file-tree"></ul>
 </section>
+<section aria-labelledby="blossom-heading">
+  <h2 id="blossom-heading">Back up blobs</h2>
+  <p class="muted">Copies the files to a Blossom server, addressed by SHA-256. Only
+  blobs the server does not already have are sent, so an edited site uploads just what
+  changed.</p>
+  <p><button id="blossom-backup" type="button" class="primary">Back up blobs</button>
+    <span id="blossom-status" role="status"></span></p>
+  <details>
+    <summary>Advanced</summary>
+    <div class="fields">
+      <label for="blossom-server">Blossom server</label>
+      <input id="blossom-server" spellcheck="false" autocomplete="off" placeholder="defaults to /blossom on this host">
+      <label for="blossom-pubkey">Signing pubkey</label>
+      <input id="blossom-pubkey" spellcheck="false" autocomplete="off" readonly>
+    </div>
+  </details>
+</section>
 <section aria-labelledby="publish-cloudflare-heading">
   <h2 id="publish-cloudflare-heading">Publish to Cloudflare</h2>
   <p class="muted">Puts the files above online as a static Worker in your own
@@ -114,6 +132,7 @@ put("/api/hello.json", JSON.stringify({ served_by: navigator.userAgent, at: new 
 </script>
 <script type="module" src="./origin.js"></script>
 <script type="module" src="./publish.js"></script>
+<script type="module" src="./backup.js"></script>
 <script type="module">
 import { listFiles } from "./origin.js";
 

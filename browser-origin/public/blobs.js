@@ -220,6 +220,27 @@ export function createStore(backend) {
     return blossomURI({ hash: entry.hash, ext: extensionOf(path), size: entry.size, ...hints });
   }
 
+  // Distinct hashes referenced by the site, which is what a Blossom upload needs:
+  // one request per unique blob, not per path.
+  async function uniqueHashes() {
+    await settled();
+    const out = new Map();
+    for (const entry of index.values()) {
+      if (entry.demo || !entry.hash) continue;
+      if (!out.has(entry.hash)) out.set(entry.hash, { size: entry.size, type: entry.type });
+    }
+    return out;
+  }
+
+  // Bytes by hash, for callers that already know the address (upload, re-publish).
+  async function read(hash) {
+    if (!HEX64.test(hash || "")) return null;
+    const cached = blobs.get(hash) || (await backend.readBlob(hash));
+    if (!cached) return null;
+    blobs.set(hash, cached);
+    return cached;
+  }
+
   // Reload the index written by a previous session. Blobs are read on demand, so
   // opening a big site costs one small JSON parse.
   async function hydrate() {
@@ -237,7 +258,10 @@ export function createStore(backend) {
     return { backend: backend.kind, entries: index.size };
   }
 
-  return { backend: backend.kind, set, list, paths, bytes, snapshot, stats, uriFor, settled, hydrate };
+  return {
+    backend: backend.kind, set, list, paths, bytes, snapshot, stats, uriFor, settled, hydrate,
+    uniqueHashes, read,
+  };
 }
 
 export async function openStore({ dir = "wiki3-site" } = {}) {
