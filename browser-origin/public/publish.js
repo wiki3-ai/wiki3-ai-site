@@ -12,12 +12,18 @@ const RELAY = "/host/api";
 const STORE = "wiki3.publish";
 const COMPAT_DATE = "2026-11-01";
 
+// Registered once by whoever deploys this page (Manage Account → OAuth clients).
+// A public PKCE client has no secret, so the ID is safe to ship in the bundle.
+// Visitors never see or set this — they only approve the consent screen.
+const DEFAULT_CLIENT_ID = "";
+
 let accessToken = null; // memory only: no localStorage, no cookie
 let pendingAuth = null;
 
 const $ = (id) => document.getElementById(id);
+const queryClientId = () => new URLSearchParams(location.search).get("client_id") || "";
 const config = () => ({
-  clientId: $("client-id").value.trim(),
+  clientId: $("client-id").value.trim() || queryClientId() || DEFAULT_CLIENT_ID,
   scopes: $("scopes").value.trim(),
   workerName: $("worker-name").value.trim() || "wiki3-site",
 });
@@ -65,7 +71,9 @@ async function exchangeCode({ code, verifier }) {
 // Opens the consent popup and resolves when the callback page posts the code back.
 async function authorize() {
   const cfg = config();
-  if (!cfg.clientId) throw new Error("Add the OAuth client ID first.");
+  if (!cfg.clientId) {
+    throw new Error("This deployment has no OAuth client configured yet (a one-time publisher step).");
+  }
 
   const verifier = b64url(randomBytes(48));
   const state = b64url(randomBytes(16));
@@ -229,8 +237,11 @@ async function deploy() {
 window.addEventListener("DOMContentLoaded", () => {
   $("callback-url").textContent = redirectUri();
   const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
-  if (saved.clientId) $("client-id").value = saved.clientId;
+  $("client-id").value = queryClientId() || saved.clientId || DEFAULT_CLIENT_ID;
   if (saved.workerName) $("worker-name").value = saved.workerName;
+  if (!config().clientId) {
+    setStatus("Publisher setup pending: register an OAuth client once, then set DEFAULT_CLIENT_ID in publish.js.");
+  }
 
   for (const id of ["client-id", "worker-name", "scopes"]) {
     $(id).addEventListener("change", () => {

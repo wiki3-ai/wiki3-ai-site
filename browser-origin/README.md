@@ -123,14 +123,38 @@ of the owning account.
 relay, because `api.cloudflare.com` sends no CORS headers even for a registered
 client — only the OAuth endpoints vary on `Origin`.
 
-1. Register an OAuth client with:
-   - redirect URI `https://<worker-host>/host/oauth-callback` (the assets layer
-     serves `oauth-callback.html` at that extensionless path),
-   - token endpoint auth `none` and PKCE `S256`,
-   - Workers Scripts write and Account read scopes.
-2. Open `/host/`, mount a folder, paste the client ID, and select **Publish**.
+There are two roles, and only the first is setup:
 
-The tab opens a consent popup, then calls the relay:
+**Publisher (once per deployment).** Register one OAuth client in
+**Manage Account → OAuth clients**, or with an API token that has `OAuth Clients
+Write`:
+
+```bash
+curl -X POST "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/oauth_clients" \
+  -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+  -d '{
+    "client_name": "Wiki3 Publish",
+    "client_uri": "https://<worker-host>",
+    "grant_types": ["authorization_code"],
+    "response_types": ["code"],
+    "token_endpoint_auth_method": "none",
+    "redirect_uris": ["https://<worker-host>/host/oauth-callback"],
+    "scopes": ["workers-scripts.write", "workers-scripts.read", "account-settings.read"]
+  }'
+```
+
+The redirect URI is the extensionless `/host/oauth-callback` because the assets layer
+307s `oauth-callback.html` to that path. Put the returned `client_id` in
+`DEFAULT_CLIENT_ID` at the top of `public/publish.js`. `OAuth Clients Write` is not an
+OAuth-grantable scope, so this step cannot be done from browser code — it is the
+equivalent of registering a "Sign in with GitHub" app, not something a visitor does.
+
+**Visitor (every publish).** Open `/host/`, mount a folder, select **Publish**, approve
+the Cloudflare consent screen. Nothing is typed; a public PKCE client ID is not a
+secret, so it ships in the bundle and the consent popup shows the account the user
+picks. `?client_id=…` and the Advanced fields exist only for testing another client.
+
+The tab opens the consent popup, then calls the relay:
 
 | Route | Purpose |
 | --- | --- |

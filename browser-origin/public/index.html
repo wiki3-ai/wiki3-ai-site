@@ -22,6 +22,9 @@
   #publish-status[data-state="error"]{color:#a03030}
   .fields{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:.45rem .75rem;align-items:center;max-width:36rem}
   .fields input{padding:.35rem .5rem;font:inherit;border:1px solid #c3cec0;border-radius:4px;min-width:0}
+  button.primary{padding:.5rem 1.1rem;font:inherit;font-weight:650;color:#fff;background:#176b4a;border:1px solid #176b4a;border-radius:6px;cursor:pointer}
+  button.primary:disabled{opacity:.6;cursor:progress}
+  #publish-status{margin-left:.75rem}
   .muted{color:#536054;font-size:.9rem}
   #file-tree{padding-left:1.25rem;line-height:1.8;overflow-wrap:anywhere}
   #file-tree ul{padding-left:1.25rem;list-style-type:none}
@@ -73,21 +76,25 @@
 </section>
 <section aria-labelledby="publish-cloudflare-heading">
   <h2 id="publish-cloudflare-heading">Publish to Cloudflare</h2>
-  <p class="muted">Uploads the files above as a static Worker in your own Cloudflare
-  account, so the site outlives this tab. You authorize with Cloudflare once; the
-  access token stays in this tab's memory.</p>
-  <p class="muted">Callback URL for the OAuth client: <code id="callback-url"></code></p>
-  <div class="fields">
-    <label for="client-id">OAuth client ID</label>
-    <input id="client-id" spellcheck="false" autocomplete="off" placeholder="Manage Account → OAuth clients">
-    <label for="scopes">Scopes (optional)</label>
-    <input id="scopes" spellcheck="false" autocomplete="off" placeholder="blank → the client's registered scopes">
-    <label for="worker-name">Worker name</label>
-    <input id="worker-name" spellcheck="false" autocomplete="off" value="wiki3-site">
-  </div>
-  <p><button id="publish" type="button">Publish</button></p>
-  <p id="publish-status" role="status"></p>
+  <p class="muted">Puts the files above online as a static Worker in your own
+  Cloudflare account, so the site outlives this tab. Select Publish, approve the
+  Cloudflare consent screen, done — the access token stays in this tab's memory.</p>
+  <p><button id="publish" type="button" class="primary">Publish</button>
+    <span id="publish-status" role="status"></span></p>
   <p id="publish-result"></p>
+  <details>
+    <summary>Advanced</summary>
+    <p class="muted">The OAuth client is registered once by whoever runs this page;
+    visitors never fill these in. Callback URL: <code id="callback-url"></code></p>
+    <div class="fields">
+      <label for="client-id">OAuth client ID</label>
+      <input id="client-id" spellcheck="false" autocomplete="off" placeholder="defaults to the baked-in publisher client">
+      <label for="scopes">Scopes (optional)</label>
+      <input id="scopes" spellcheck="false" autocomplete="off" placeholder="blank → the client's registered scopes">
+      <label for="worker-name">Worker name</label>
+      <input id="worker-name" spellcheck="false" autocomplete="off" value="wiki3-site">
+    </div>
+  </details>
 </section>
 <details><summary>Request log</summary><textarea id="log" readonly aria-label="Request log"></textarea></details>
 <!-- the demo site lives directly in this page's memory, and steps aside
