@@ -14,21 +14,31 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8", ".wasm": "application/wasm",
 };
 
-const FS = new Map(); // path -> {data: Uint8Array, type: string}
+const FS = new Map(); // path -> {data: Uint8Array, type: string, demo: boolean}
 
-function put(path, data, type) {
+// `demo` marks the built-in placeholder site, so real files can take over "/".
+function put(path, data, type, { demo = false } = {}) {
   if (typeof data === "string") data = new TextEncoder().encode(data);
-  FS.set(path, { data, type: type || MIME[ext(path)] || "application/octet-stream" });
+  FS.set(path, { data, type: type || MIME[ext(path)] || "application/octet-stream", demo });
   window.dispatchEvent(new Event("origin-files-changed"));
 }
 const ext = (p) => { const m = p.match(/\.[^.]*$/); return m ? m[0].toLowerCase() : ""; };
-function listFiles() { return [...FS.keys()].sort((a, b) => a.localeCompare(b)); }
+// Real mounted files only; the demo placeholders are not part of the user's site.
+function listFiles() {
+  return [...FS.entries()].filter(([, entry]) => !entry.demo).map(([p]) => p).sort((a, b) => a.localeCompare(b));
+}
 
-// mount a <input webkitdirectory> / drag-drop FileList
+// Mount a <input webkitdirectory> / drag-drop FileList. A picked folder is served
+// at "/" with its own name stripped, the way a static host serves a folder.
 function mountFiles(files) {
-  for (const f of files) {
+  const list = [...files];
+  const roots = new Set(list.map((f) => (f.webkitRelativePath || "").split("/")[0]).filter(Boolean));
+  const allNested = list.length > 0 && list.every((f) => (f.webkitRelativePath || "").includes("/"));
+  // Everything came from one chosen folder: drop that folder name from the paths.
+  const strip = roots.size === 1 && allNested ? roots.values().next().value + "/" : "";
+  for (const f of list) {
     f.arrayBuffer().then((buf) => {
-      const rel = "/" + (f.webkitRelativePath || f.name);
+      const rel = "/" + (f.webkitRelativePath || f.name).slice(strip.length);
       put(rel, new Uint8Array(buf), f.type || MIME[ext(f.name)]);
       log(`mounted ${rel} (${f.size} B)`);
     });
@@ -36,13 +46,69 @@ function mountFiles(files) {
 }
 
 // ---- request handling ------------------------------------------------------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const normalizeDir = (p) => (p === "/" ? "/" : p.replace(/\/+$/, "") || "/");
+const hasMounted = () => [...FS.values()].some((f) => !f.demo);
+
+// Immediate children of a directory, ignoring the built-in demo placeholder.
+function childrenOf(dir) {
+  const prefix = dir === "/" ? "/" : dir + "/";
+  const files = [], dirs = new Set();
+  for (const [p, entry] of FS) {
+    if (entry.demo || !p.startsWith(prefix)) continue;
+    const rest = p.slice(prefix.length);
+    if (!rest) continue;
+    const slash = rest.indexOf("/");
+    if (slash === -1) files.push(rest); else dirs.add(rest.slice(0, slash));
+  }
+  return { files: files.sort(), dirs: [...dirs].sort() };
+}
+
+// A directory without an index.html is browsable instead of 404.
+function listingFor(dir) {
+  const { files, dirs } = childrenOf(dir);
+  if (!files.length && !dirs.length) return null;
+  const base = dir === "/" ? "/" : dir + "/";
+  const rows = [
+    ...dirs.map((d) => `<li>📁 <a href="${base}${encodeURIComponent(d)}/">${esc(d)}/</a></li>`),
+    ...files.map((f) => `<li>📄 <a href="${base}${encodeURIComponent(f)}">${esc(f)}</a></li>`),
+  ].join("\n");
+  const up = dir === "/" ? "" : '<li>↩︎ <a href="../">../</a></li>';
+  return `<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${dir === "/" ? "Files" : esc(dir)}</title>
+<style>body{font-family:system-ui;margin:2rem;line-height:1.9}ul{list-style:none;padding:0}
+a{color:#176b4a}footer{margin-top:2rem;color:#697469;font-size:.85rem}</style></head>
+<body><h1>${dir === "/" ? "Files" : esc(dir)}</h1><ul>${up}${rows}</ul>
+<footer>Served live from an open browser tab.</footer></body></html>`;
+}
+
+function respond(status, type, body) {
+  return {
+    status,
+    headers: { "content-type": type, "cache-control": "no-cache", "x-served-by": "browser-tab" },
+    body_b64: b64(body),
+  };
+}
+
 async function handleRequest(req) {
   const url = new URL(req.url, "http://tunnel.local");
-  let path = decodeURIComponent(url.pathname);
-  if (path.endsWith("/")) path += "index.html";
-  let file = FS.get(path);
-  if (!file && !ext(path)) file = FS.get(path.replace(/\/*$/, "") + "/index.html"); // dir -> index
-  if (!file) return { status: 404, headers: { "content-type": "text/plain" }, body_b64: b64("404 not found: " + path) };
+  const path = decodeURIComponent(url.pathname);
+  const isDir = path.endsWith("/") || !ext(path);
+  const dir = normalizeDir(path);
+  let file = isDir ? FS.get(dir === "/" ? "/index.html" : dir + "/index.html") : FS.get(path);
+  // The demo page yields "/" to the mounted files once there are any.
+  if (file?.demo && hasMounted()) file = null;
+  if (!file && isDir) {
+    const html = listingFor(dir);
+    if (html) {
+      log(`${req.method} ${dir} -> 200 (index)`);
+      return respond(200, "text/html; charset=utf-8", html);
+    }
+  }
+  if (!file) return respond(404, "text/plain; charset=utf-8", "404 not found: " + path);
   const headers = {
     "content-type": file.type,
     "cache-control": "no-cache",
@@ -88,4 +154,4 @@ window.addEventListener("DOMContentLoaded", () => {
   document.body.addEventListener("drop", (e) => { e.preventDefault(); mountFiles(e.dataTransfer.files); });
 });
 
-export { put, mountFiles, listFiles };
+export { put, mountFiles, listFiles, handleRequest };

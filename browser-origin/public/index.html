@@ -16,6 +16,9 @@
   .mount{padding:1rem 0;border-top:1px solid #d5ddd3;border-bottom:1px solid #d5ddd3}
   #files{max-width:100%;margin-top:.5rem}
   #drop-note{color:#536054;font-size:.9rem}
+  #top-files{display:flex;flex-wrap:wrap;gap:.4rem .8rem;list-style:none;padding:0;margin:.4rem 0 1rem}
+  #top-files a{display:inline-block;padding:.15rem .55rem;border:1px solid #c3cec0;border-radius:999px;text-decoration:none}
+  #empty-top{color:#697469}
   #file-tree{padding-left:1.25rem;line-height:1.8;overflow-wrap:anywhere}
   #file-tree ul{padding-left:1.25rem;list-style-type:none}
   #file-tree a{color:#176b4a}
@@ -52,7 +55,12 @@
   <h2 id="files-heading">Site files</h2>
   <label for="files">Choose a folder to publish</label><br>
   <input type="file" id="files" webkitdirectory multiple>
-  <p id="drop-note">Or drop files anywhere on this page.</p>
+  <p id="drop-note">Or drop files anywhere on this page. The folder you pick is served at the root of your site; a folder without <code>index.html</code> gets a generated file listing.</p>
+</section>
+<section aria-labelledby="top-heading">
+  <h2 id="top-heading">Top level of your site</h2>
+  <p id="empty-top">No files loaded yet.</p>
+  <ul id="top-files"></ul>
 </section>
 <section aria-labelledby="tree-heading">
   <h2 id="tree-heading">Browse files</h2>
@@ -61,16 +69,17 @@
 </section>
 <details><summary>Request log</summary><textarea id="log" readonly aria-label="Request log"></textarea></details>
 
-<!-- the demo site lives directly in this page's memory -->
+<!-- the demo site lives directly in this page's memory, and steps aside
+     for mounted files (`{ demo: true }`) -->
 <script type="module">
 import { put } from "./origin.js";
 put("/index.html", `<!doctype html><html><body style="font-family:system-ui;text-align:center;padding-top:4rem">
 <h1>Hello from inside a browser tab 🌍</h1>
 <p>This page was served live out of someone's open browser — no server, no disk.</p>
 <img src="/logo.svg" width="96"><p><i id=t></i></p>
-<script>setInterval(()=>t.textContent=new Date().toString(),1000)<\/script></body></html>`);
-put("/logo.svg", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#f6821f"/><text x="50" y="62" font-size="34" text-anchor="middle" fill="#fff">cf</text></svg>`, "image/svg+xml");
-put("/api/hello.json", JSON.stringify({ served_by: navigator.userAgent, at: new Date().toISOString() }));
+<script>setInterval(()=>t.textContent=new Date().toString(),1000)<\/script></body></html>`, undefined, { demo: true });
+put("/logo.svg", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#f6821f"/><text x="50" y="62" font-size="34" text-anchor="middle" fill="#fff">cf</text></svg>`, "image/svg+xml", { demo: true });
+put("/api/hello.json", JSON.stringify({ served_by: navigator.userAgent, at: new Date().toISOString() }), undefined, { demo: true });
 </script>
 <script type="module" src="./origin.js"></script>
 <script type="module">
@@ -88,9 +97,14 @@ if (window.QRCode) {
 
 function renderFiles() {
   const tree = document.getElementById("file-tree");
+  const topFiles = document.getElementById("top-files");
+  const paths = listFiles();
   const root = { children: new Map() };
-  for (const path of listFiles()) {
+  const top = new Map(); // top-level name -> is directory
+
+  for (const path of paths) {
     const parts = path.split("/").filter(Boolean);
+    if (parts.length) top.set(parts[0], top.get(parts[0]) || parts.length > 1);
     let node = root;
     for (const [index, name] of parts.entries()) {
       if (!node.children.has(name)) node.children.set(name, { children: new Map(), path: parts.slice(0, index + 1) });
@@ -99,23 +113,33 @@ function renderFiles() {
     node.file = true;
   }
 
+  const linkFor = (parts, label, trailing = "") => {
+    const link = document.createElement("a");
+    link.textContent = label;
+    link.href = siteUrl + parts.map(encodeURIComponent).join("/") + trailing;
+    link.target = "_blank";
+    link.rel = "noopener";
+    return link;
+  };
+
+  topFiles.replaceChildren();
+  for (const [name, isDir] of [...top].sort(([a], [b]) => a.localeCompare(b))) {
+    const item = document.createElement("li");
+    item.append(linkFor([name], isDir ? name + "/" : name, isDir ? "/" : ""));
+    topFiles.append(item);
+  }
+  document.getElementById("empty-top").hidden = top.size > 0;
+
   function appendChildren(parent, node) {
     for (const [name, child] of [...node.children].sort(([a], [b]) => a.localeCompare(b))) {
       const item = document.createElement("li");
       if (child.children.size) {
-        const label = document.createElement("span");
-        label.textContent = name;
-        item.append(label);
+        item.append(linkFor(child.path, name + "/", "/"));
         const nested = document.createElement("ul");
         appendChildren(nested, child);
         item.append(nested);
       } else {
-        const link = document.createElement("a");
-        link.textContent = name;
-        link.href = siteUrl + child.path.map(encodeURIComponent).join("/");
-        link.target = "_blank";
-        link.rel = "noopener";
-        item.append(link);
+        item.append(linkFor(child.path, name));
       }
       parent.append(item);
     }

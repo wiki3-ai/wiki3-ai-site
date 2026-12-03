@@ -29,18 +29,36 @@ user's own Cloudflare account.
 
 ## Deploy
 
-One-time, free plan:
+### From the browser (no local tooling)
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/wiki3-ai/wiki3-ai-site/tree/main/browser-origin)
+
+The button targets only this subdirectory: Cloudflare clones `browser-origin/` into a
+new repository on your own GitHub/GitLab account, provisions the Durable Object, and
+runs `npx wrangler deploy` through Workers Builds. Nothing runs on your machine, and
+the wiki3.ai site build is not involved. The repository must be public and the button
+URL must point at the pushed subdirectory.
+
+The same flow by hand, also entirely in the browser:
+
+1. **Workers & Pages → Create application**, then connect the Git repository.
+2. Set the **root directory** to `browser-origin`.
+3. Keep the Worker name equal to `name` in `wrangler.toml`
+   (`wiki3-browser-origin`), then **Save and Deploy**. Later pushes to the production
+   branch redeploy automatically.
+
+Cloudflare builds from git, so there is no dashboard-paste path for this Worker: the
+host page ships through the `[assets]` binding.
+
+### With Wrangler (optional)
 
 ```bash
 cd browser-origin
 npx wrangler deploy
 ```
 
-Or click **Deploy to Cloudflare** from this repository (`browser-origin` is a
-self-contained subdirectory, which is what the Deploy flow requires for monorepos —
-Cloudflare clones it into the user's GitHub/GitLab account, provisions the Durable
-Object, and runs `npx wrangler deploy` via Workers Builds). Shipping a standalone
-`wiki3-ai/browser-origin` repository later would sidestep the monorepo caveat entirely.
+In a container or remote shell where the OAuth callback on `localhost:8976` is
+unreachable, log in with `npx wrangler login --device` instead.
 
 Free-plan Durable Objects must be SQLite-backed — hence `new_sqlite_classes`, not
 `new_classes`, in the migration.
@@ -50,6 +68,12 @@ Free-plan Durable Objects must be SQLite-backed — hence `new_sqlite_classes`, 
 1. `https://<worker-host>/host/` — the tab-side page. Wait for `Status: connected`.
    Mount a folder (or use the built-in demo site).
 2. `https://<worker-host>/` — the public URL, served live by that tab.
+
+A picked folder replaces the demo at the root (its own folder name is stripped), so
+`/` is the site you mounted. Without an `index.html`, `/` — and any subdirectory —
+renders a generated listing of its entries. The same entries appear on the control
+page under **Top level of your site**, and the full tree under **Browse files**; both
+are links that open in a new tab.
 
 `/host/*` is reserved for the connector page and is served from the `[assets]` binding;
 every other path belongs to the tunnel. `run_worker_first = true` is what keeps a
