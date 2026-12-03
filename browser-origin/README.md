@@ -155,6 +155,10 @@ it provisions the client with the values below and saves the `client_id` to
 `localStorage` for `publish.js`. The token is used once and never stored. The setup page
 also lists the values for anyone who prefers the form.
 
+No dashboard template grants that token permission, so create it with **Start from
+scratch**: name it, add **Account → OAuth Clients → Edit**, scope it to the account,
+and set a short expiry. Delete the token after the client exists.
+
 What to enter in that form (`<worker-host>` is the deployed Worker host):
 
 | Field | Value |
