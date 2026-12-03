@@ -2,6 +2,20 @@
   "content": [
     {
       "content": null,
+      "created": "2026-12-02T22:47:09.039230Z",
+      "format": null,
+      "hash": null,
+      "hash_algorithm": null,
+      "last_modified": "2026-12-01T12:28:43Z",
+      "mimetype": "application/pdf",
+      "name": "wiki3-open-search.pdf",
+      "path": "wiki3-open-search.pdf",
+      "size": 91632,
+      "type": "file",
+      "writable": true
+    },
+    {
+      "content": null,
       "created": "2026-12-01T12:28:19.443516Z",
       "format": null,
       "hash": null,
@@ -169,11 +183,11 @@
       "writable": true
     }
   ],
-  "created": "2026-12-01T12:28:19.532939Z",
+  "created": "2026-12-02T22:47:09.035727Z",
   "format": "json",
   "hash": null,
   "hash_algorithm": null,
-  "last_modified": "2026-12-01T12:28:19.532939Z",
+  "last_modified": "2026-12-02T22:47:09.035727Z",
   "mimetype": null,
   "name": "",
   "path": "",
