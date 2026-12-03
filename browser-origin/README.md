@@ -185,6 +185,7 @@ The tab opens the consent popup, then calls the relay:
 | `POST /host/api/token` | Forwards the PKCE code exchange to `dash.cloudflare.com/oauth2/token` |
 | `GET /host/api/accounts` | Lists accounts the token can act on |
 | `GET /host/api/subdomain?account=…` | Resolves the `workers.dev` subdomain for the result link |
+| `POST /host/api/enable-subdomain?account=…&name=…` | Enables the script's `workers.dev` route (raw uploads leave it off, which returns `error code: 1042`) |
 | `PUT /host/api/deploy?account=…&name=…` | Forwards the multipart Worker upload |
 
 The uploaded artifact is one generated Worker (`buildWorkerSource` in `publish.js`)

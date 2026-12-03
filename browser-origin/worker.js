@@ -124,6 +124,19 @@ async function publishApi(req, url) {
           body: await req.arrayBuffer(),
         }));
       }
+      case "/host/api/enable-subdomain": {
+        // Raw API uploads do not route the script on workers.dev; Wrangler does this
+        // as a separate POST. Without it the host answers `error code: 1042`.
+        if (req.method !== "POST") return json(405, { error: "POST only" });
+        if (!auth) return json(401, { error: "missing bearer token" });
+        if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) return json(400, { error: "bad worker name" });
+        return forward(await fetch(`${API}/accounts/${account}/workers/scripts/${name}/subdomain`, {
+          method: "POST",
+          headers: { authorization: auth, "content-type": "application/json" },
+          body: JSON.stringify({ enabled: true }),
+        }));
+      }
       case "/host/api/deploy": {
         if (req.method !== "PUT") return json(405, { error: "PUT only" });
         if (!auth) return json(401, { error: "missing bearer token" });

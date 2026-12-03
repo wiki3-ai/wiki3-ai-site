@@ -240,6 +240,10 @@ async function deploy() {
   setStatus(`Uploading ${files.length} file(s) to “${workerName}”…`);
   await api(`/deploy?account=${account.id}&name=${encodeURIComponent(workerName)}`, { method: "PUT", body: form });
 
+  // A raw script upload creates the version but leaves workers.dev unrouted, which
+  // surfaces as `error code: 1042`. Wrangler enables it with this extra call.
+  await api(`/enable-subdomain?account=${account.id}&name=${encodeURIComponent(workerName)}`, { method: "POST" });
+
   let url = "";
   try {
     const { subdomain } = await api(`/subdomain?account=${account.id}`);
