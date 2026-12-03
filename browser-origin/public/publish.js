@@ -180,6 +180,7 @@ export function buildWorkerSource(files) {
   const map = {};
   for (const file of files) map[file.path] = [file.type, toBase64(file.data)];
   return `const FILES = ${JSON.stringify(map)};
+const PUBLISHED_AT = ${JSON.stringify(new Date().toISOString())};
 const cache = new Map();
 function file(path) {
   if (cache.has(path)) return cache.get(path);
@@ -217,7 +218,7 @@ export default {
     }
     if (!hit) return new Response("404 not found", { status: 404, headers: { "content-type": "text/plain" } });
     return new Response(hit.data, {
-      headers: { "content-type": hit.type, "cache-control": "no-cache", "x-published-by": "wiki3-browser-origin" },
+      headers: { "content-type": hit.type, "cache-control": "no-cache", "x-published-by": "wiki3-browser-origin", "x-published-at": PUBLISHED_AT },
     });
   },
 };
