@@ -186,12 +186,25 @@ The tab opens the consent popup, then calls the relay:
 | `GET /host/api/accounts` | Lists accounts the token can act on |
 | `GET /host/api/subdomain?account=…` | Resolves the `workers.dev` subdomain for the result link |
 | `POST /host/api/enable-subdomain?account=…&name=…` | Enables the script's `workers.dev` route (raw uploads leave it off, which returns `error code: 1042`) |
+| `POST /host/api/assets-session?account=…&name=…` | Registers an asset manifest; returns an upload JWT and the hash buckets to send |
+| `POST /host/api/assets-upload?account=…` | Uploads one bucket (base64 form fields keyed by hash) using that JWT |
 | `PUT /host/api/deploy?account=…&name=…` | Forwards the multipart Worker upload |
 
 The uploaded artifact is one generated Worker (`buildWorkerSource` in `publish.js`)
 with the files base64-inlined, so publishing is a single PUT with no separate assets
 upload. Free-plan script size limits apply (3 MiB compressed), there is no custom
 domain step, and the result is served at `<name>.<subdomain>.workers.dev`.
+
+Sites above ~1.5 MiB switch automatically to Cloudflare's static-assets flow: register
+a manifest of `{path: {hash, size}}` (SHA-256 of base64 content plus extension,
+truncated to 32 hex), upload only the buckets Cloudflare asks for, then upload a tiny
+Worker bound to `ASSETS`. That path has the account's static-asset limits instead of the
+script-size limit, and serves bytes from the edge rather than from base64 in the script.
+
+The access token is kept in `sessionStorage`, not `localStorage`: a reload in the same
+tab publishes without a new consent screen, closing the tab drops it, and a 401 drops it
+too. An account picker appears only when the token can see more than one account;
+account-scoped tokens fall back to the Account ID saved by `/host/setup`.
 
 Relay rules: `authorization` is forwarded verbatim and never logged or stored; only
 the four routes above exist; account IDs must be 32 hex characters and Worker names

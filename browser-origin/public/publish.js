@@ -22,8 +22,15 @@ const DEFAULT_SCOPES = "workers-scripts.write workers-scripts.read account-setti
 // Visitors never see or set this — they only approve the consent screen.
 const DEFAULT_CLIENT_ID = "";
 
-let accessToken = null; // memory only: no localStorage, no cookie
+// The access token lives in sessionStorage rather than localStorage: a reload in the
+// same tab skips consent, but closing the tab drops it. It is dropped again on 401.
+const TOKEN_KEY = "wiki3.publish.token";
+let accessToken = sessionStorage.getItem(TOKEN_KEY) || null;
 let pendingAuth = null;
+
+// Above this, base64-inlining files would exceed the 3 MiB Free-plan script limit,
+// so the static-assets upload API is used instead.
+const INLINE_LIMIT = 1.5 * 1024 * 1024;
 
 const $ = (id) => document.getElementById(id);
 const isClientId = (s) => /^[0-9a-f]{32}$/i.test(s);
@@ -80,6 +87,7 @@ async function exchangeCode({ code, verifier }) {
   if (!res.ok || !data.access_token) {
     throw new Error(data.error_description || data.error || `token exchange failed (${res.status})`);
   }
+  sessionStorage.setItem(TOKEN_KEY, data.access_token);
   return data.access_token;
 }
 
@@ -151,12 +159,21 @@ window.addEventListener("message", async (event) => {
 
 // Cloudflare API call through the relay; the token never goes to a third party
 // (the relay is this same Worker, which forwards and stores nothing).
+function forgetToken() {
+  accessToken = null;
+  sessionStorage.removeItem(TOKEN_KEY);
+}
+
 async function api(path, init = {}) {
   const res = await fetch(RELAY + path, {
     ...init,
     headers: { ...(init.headers || {}), authorization: `Bearer ${accessToken}` },
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) {
+    forgetToken();
+    throw new Error("The authorization expired — select Publish again to re-authorize.");
+  }
   const detail = (data.errors || []).map((e) => e.message).join("; ");
   if (!res.ok || data.success === false) throw new Error(detail || data.error || `API error ${res.status}`);
   return data.result;
@@ -225,25 +242,124 @@ export default {
 `;
 }
 
-async function deploy() {
-  const files = snapshot();
-  if (!files.length) throw new Error("Mount a folder first — there is nothing to publish.");
+// Serves everything from the static-assets binding instead of inlining files.
+const ASSETS_WORKER = `export default { fetch(request, env) { return env.ASSETS.fetch(request); } };`;
 
-  const account = (await api("/accounts"))[0];
-  if (!account) throw new Error("No Cloudflare account is available for this token.");
-  const { workerName } = config();
+const extensionOf = (path) => {
+  const match = path.match(/\.([^./]+)$/);
+  return match ? match[1] : "";
+};
 
-  const metadata = { main_module: "worker.js", compatibility_date: COMPAT_DATE };
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Account-scoped tokens cannot call GET /accounts; /host/setup stores the account
+// for that case, and the picker only appears when there is more than one.
+async function pickAccount() {
+  const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
+  let accounts = [];
+  try {
+    accounts = await api("/accounts");
+  } catch {
+    accounts = [];
+  }
+
+  const select = $("account");
+  select.replaceChildren();
+  for (const account of accounts) {
+    const option = document.createElement("option");
+    option.value = account.id;
+    option.textContent = account.name || account.id;
+    select.append(option);
+  }
+  select.hidden = accounts.length < 2;
+
+  if (!accounts.length) {
+    if (!saved.accountId) throw new Error("No account available for this token — set the Account ID in /host/setup.");
+    return { id: saved.accountId, name: saved.accountId };
+  }
+  if (saved.accountId) select.value = saved.accountId;
+  const chosen = select.selectedOptions[0];
+  return { id: select.value, name: chosen ? chosen.textContent : select.value };
+}
+
+async function uploadScript(account, workerName, metadata, source) {
   const form = new FormData();
   form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
-  form.append("worker.js", new Blob([buildWorkerSource(files)], { type: "application/javascript+module" }), "worker.js");
-
-  setStatus(`Uploading ${files.length} file(s) to “${workerName}”…`);
+  form.append("worker.js", new Blob([source], { type: "application/javascript+module" }), "worker.js");
   await api(`/deploy?account=${account.id}&name=${encodeURIComponent(workerName)}`, { method: "PUT", body: form });
 
   // A raw script upload creates the version but leaves workers.dev unrouted, which
   // surfaces as `error code: 1042`. Wrangler enables it with this extra call.
   await api(`/enable-subdomain?account=${account.id}&name=${encodeURIComponent(workerName)}`, { method: "POST" });
+}
+
+async function deployAssets(files, account, workerName) {
+  const manifest = {};
+  const byHash = new Map();
+  for (const file of files) {
+    const b64 = toBase64(file.data);
+    // Cloudflare hashes the base64 content plus the extension, truncated to 32 hex.
+    const hash = (await sha256Hex(b64 + extensionOf(file.path))).slice(0, 32);
+    manifest[file.path] = { hash, size: file.data.length };
+    byHash.set(hash, b64);
+  }
+
+  setStatus(`Registering ${files.length} assets…`);
+  const session = await api(`/assets-session?account=${account.id}&name=${encodeURIComponent(workerName)}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ manifest }),
+  });
+
+  let completion = session.jwt;
+  const buckets = session.buckets || [];
+  for (const [index, bucket] of buckets.entries()) {
+    const form = new FormData();
+    for (const hash of bucket) form.append(hash, byHash.get(hash));
+    setStatus(`Uploading assets (${index + 1}/${buckets.length})…`);
+    const res = await fetch(`${RELAY}/assets-upload?account=${account.id}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${session.jwt}` },
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) {
+      const detail = (data.errors || []).map((e) => e.message).join("; ");
+      throw new Error(detail || data.error || `asset upload failed (${res.status})`);
+    }
+    if (data.result && data.result.jwt) completion = data.result.jwt;
+  }
+
+  await uploadScript(account, workerName, {
+    main_module: "worker.js",
+    compatibility_date: COMPAT_DATE,
+    assets: { jwt: completion },
+    bindings: [{ type: "assets", name: "ASSETS" }],
+  }, ASSETS_WORKER);
+}
+
+async function deploy() {
+  const files = snapshot();
+  if (!files.length) throw new Error("Mount a folder first — there is nothing to publish.");
+
+  const account = await pickAccount();
+  const { workerName } = config();
+  const bytes = files.reduce((total, file) => total + file.data.length, 0);
+
+  if (bytes <= INLINE_LIMIT) {
+    setStatus(`Uploading ${files.length} file(s) to “${workerName}”…`);
+    await uploadScript(
+      account,
+      workerName,
+      { main_module: "worker.js", compatibility_date: COMPAT_DATE },
+      buildWorkerSource(files),
+    );
+  } else {
+    await deployAssets(files, account, workerName);
+  }
 
   let url = "";
   try {
@@ -297,6 +413,11 @@ window.addEventListener("DOMContentLoaded", () => {
       localStorage.setItem(STORE, JSON.stringify({ clientId, workerName })); // ids only, never tokens
     });
   }
+
+  $("account").addEventListener("change", () => {
+    const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
+    localStorage.setItem(STORE, JSON.stringify({ ...saved, accountId: $("account").value }));
+  });
 
   $("publish").addEventListener("click", async () => {
     const button = $("publish");

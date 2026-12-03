@@ -22,6 +22,7 @@
   #publish-status[data-state="error"]{color:#a03030}
   .fields{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:.45rem .75rem;align-items:center;max-width:36rem}
   .fields input{padding:.35rem .5rem;font:inherit;border:1px solid #c3cec0;border-radius:4px;min-width:0}
+  .fields select{padding:.35rem .5rem;font:inherit;border:1px solid #c3cec0;border-radius:4px;min-width:0;background:#fff}
   button.primary{padding:.5rem 1.1rem;font:inherit;font-weight:650;color:#fff;background:#176b4a;border:1px solid #176b4a;border-radius:6px;cursor:pointer}
   button.primary:disabled{opacity:.6;cursor:progress}
   #publish-status{margin-left:.75rem}
@@ -93,6 +94,8 @@
       <input id="scopes" spellcheck="false" autocomplete="off" placeholder="blank → workers-scripts.write workers-scripts.read account-settings.read">
       <label for="worker-name">Worker name</label>
       <input id="worker-name" spellcheck="false" autocomplete="off" value="wiki3-site">
+      <label for="account">Account</label>
+      <select id="account" hidden></select>
     </div>
   </details>
 </section>

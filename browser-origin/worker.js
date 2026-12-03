@@ -137,6 +137,31 @@ async function publishApi(req, url) {
           body: JSON.stringify({ enabled: true }),
         }));
       }
+      case "/host/api/assets-session": {
+        // Phase 1 of the static-assets flow: register a manifest, get an upload JWT
+        // and the buckets of hashes that still need uploading.
+        if (req.method !== "POST") return json(405, { error: "POST only" });
+        if (!auth) return json(401, { error: "missing bearer token" });
+        if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) return json(400, { error: "bad worker name" });
+        return forward(await fetch(`${API}/accounts/${account}/workers/scripts/${name}/assets-upload-session`, {
+          method: "POST",
+          headers: { authorization: auth, "content-type": "application/json" },
+          body: await req.arrayBuffer(),
+        }));
+      }
+      case "/host/api/assets-upload": {
+        // Phase 2: the page authenticates with the short-lived upload JWT from
+        // phase 1, not with the user's access token.
+        if (req.method !== "POST") return json(405, { error: "POST only" });
+        if (!auth) return json(401, { error: "missing bearer token" });
+        if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        return forward(await fetch(`${API}/accounts/${account}/workers/assets/upload?base64=true`, {
+          method: "POST",
+          headers: { authorization: auth, "content-type": req.headers.get("content-type") || "" },
+          body: await req.arrayBuffer(),
+        }));
+      }
       case "/host/api/deploy": {
         if (req.method !== "PUT") return json(405, { error: "PUT only" });
         if (!auth) return json(401, { error: "missing bearer token" });
