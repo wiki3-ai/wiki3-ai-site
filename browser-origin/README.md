@@ -50,6 +50,20 @@ The same flow by hand, also entirely in the browser:
 Cloudflare builds from git, so there is no dashboard-paste path for this Worker: the
 host page ships through the `[assets]` binding.
 
+### Which source can Cloudflare build from?
+
+| Source | Works with Workers Builds | Notes |
+| --- | --- | --- |
+| GitHub | Yes | Deploy button and dashboard import; public repo needed for the button |
+| GitLab | Yes | Same as GitHub |
+| Cloudflare Artifacts | Yes, dashboard only | Cloudflare's own Git-compatible hosting (`git` push or REST API); requires **Workers Paid**, and the Deploy button does not accept it |
+| Cursor Origin | Yes, dashboard only | Needs the Cloudflare app installed in Cursor |
+| Bitbucket, Azure DevOps, self-hosted GitHub/GitLab | No | Run Wrangler from that provider's CI (e.g. GitHub Actions, Bitbucket Pipelines) |
+| No Git at all | N/A | `npx wrangler deploy` from any machine or CI runner; the `[assets]` binding needs the upload that only Wrangler performs |
+
+Self-hosted GitHub and GitLab are explicitly unsupported by Workers Builds, so a
+self-hosted instance needs the external-CI route even though it speaks the same API.
+
 ### With Wrangler (optional)
 
 ```bash
