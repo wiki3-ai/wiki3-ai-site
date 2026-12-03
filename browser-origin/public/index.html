@@ -1,0 +1,132 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Browser Origin</title>
+<style>
+  :root{font-family:system-ui,sans-serif;color:#202720;background:#f4f6f1;font-synthesis:none}
+  *{box-sizing:border-box}
+  body{margin:0 auto;padding:2rem 1.25rem;max-width:58rem}
+  h1{margin:0 0 .4rem;font-size:2rem}
+  p{line-height:1.5}
+  .intro{color:#536054;margin-top:0}
+  .status{font-weight:650}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 12rem;gap:2rem;align-items:start;margin:2rem 0}
+  .publish a{font-size:1.1rem;font-weight:650;color:#176b4a;overflow-wrap:anywhere}
+  #site-url{color:#536054;font-size:.9rem;overflow-wrap:anywhere}
+  #qrcode{width:180px;min-height:180px;margin-top:.7rem;background:white}
+  #qrcode img,#qrcode canvas{display:block;max-width:100%;height:auto}
+  .mount{padding:1rem 0;border-top:1px solid #d5ddd3;border-bottom:1px solid #d5ddd3}
+  #files{max-width:100%;margin-top:.5rem}
+  #drop-note{color:#536054;font-size:.9rem}
+  #file-tree{padding-left:1.25rem;line-height:1.8;overflow-wrap:anywhere}
+  #file-tree ul{padding-left:1.25rem;list-style-type:none}
+  #file-tree a{color:#176b4a}
+  #empty-tree{color:#697469}
+  details{margin-top:1.5rem;color:#536054}
+  textarea{width:100%;height:8rem;font-family:ui-monospace,monospace}
+  @media(max-width:600px){.layout{grid-template-columns:1fr;gap:1rem}#qrcode{width:160px;min-height:160px}}
+</style>
+<script>
+  // Runs as a classic script so RELAY_URL exists before origin.js (a module) evaluates.
+  // The host page and relay share an origin, so connect back to this same host.
+  const __relay = new URLSearchParams(location.search).get("relay");
+  const __isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  window.RELAY_URL =
+    __relay || (__isLocal ? undefined : (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/");
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head><body>
+<h1>Browser Origin</h1>
+<p class="intro">This tab serves your files at a public URL. Keep it open while people visit the site.</p>
+<p class="status">Connection: <b id="status">connecting…</b></p>
+<div class="layout">
+  <section class="publish" aria-labelledby="publish-heading">
+    <h2 id="publish-heading">Your site</h2>
+    <p><a id="site-link" target="_blank" rel="noopener">Open site in a new tab ↗</a></p>
+    <p id="site-url"></p>
+  </section>
+  <section aria-labelledby="qr-heading">
+    <h2 id="qr-heading">Scan to open</h2>
+    <div id="qrcode" role="img" aria-label="QR code for your site"></div>
+  </section>
+</div>
+<section class="mount" aria-labelledby="files-heading">
+  <h2 id="files-heading">Site files</h2>
+  <label for="files">Choose a folder to publish</label><br>
+  <input type="file" id="files" webkitdirectory multiple>
+  <p id="drop-note">Or drop files anywhere on this page.</p>
+</section>
+<section aria-labelledby="tree-heading">
+  <h2 id="tree-heading">Browse files</h2>
+  <p id="empty-tree">No files loaded yet.</p>
+  <ul id="file-tree"></ul>
+</section>
+<details><summary>Request log</summary><textarea id="log" readonly aria-label="Request log"></textarea></details>
+
+<!-- the demo site lives directly in this page's memory -->
+<script type="module">
+import { put } from "./origin.js";
+put("/index.html", `<!doctype html><html><body style="font-family:system-ui;text-align:center;padding-top:4rem">
+<h1>Hello from inside a browser tab 🌍</h1>
+<p>This page was served live out of someone's open browser — no server, no disk.</p>
+<img src="/logo.svg" width="96"><p><i id=t></i></p>
+<script>setInterval(()=>t.textContent=new Date().toString(),1000)<\/script></body></html>`);
+put("/logo.svg", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#f6821f"/><text x="50" y="62" font-size="34" text-anchor="middle" fill="#fff">cf</text></svg>`, "image/svg+xml");
+put("/api/hello.json", JSON.stringify({ served_by: navigator.userAgent, at: new Date().toISOString() }));
+</script>
+<script type="module" src="./origin.js"></script>
+<script type="module">
+import { listFiles } from "./origin.js";
+
+const siteUrl = location.origin + "/";
+const siteLink = document.getElementById("site-link");
+siteLink.href = siteUrl;
+document.getElementById("site-url").textContent = siteUrl;
+if (window.QRCode) {
+  new QRCode(document.getElementById("qrcode"), { text: siteUrl, width: 180, height: 180 });
+} else {
+  document.getElementById("qrcode").textContent = "QR code unavailable";
+}
+
+function renderFiles() {
+  const tree = document.getElementById("file-tree");
+  const root = { children: new Map() };
+  for (const path of listFiles()) {
+    const parts = path.split("/").filter(Boolean);
+    let node = root;
+    for (const [index, name] of parts.entries()) {
+      if (!node.children.has(name)) node.children.set(name, { children: new Map(), path: parts.slice(0, index + 1) });
+      node = node.children.get(name);
+    }
+    node.file = true;
+  }
+
+  function appendChildren(parent, node) {
+    for (const [name, child] of [...node.children].sort(([a], [b]) => a.localeCompare(b))) {
+      const item = document.createElement("li");
+      if (child.children.size) {
+        const label = document.createElement("span");
+        label.textContent = name;
+        item.append(label);
+        const nested = document.createElement("ul");
+        appendChildren(nested, child);
+        item.append(nested);
+      } else {
+        const link = document.createElement("a");
+        link.textContent = name;
+        link.href = siteUrl + child.path.map(encodeURIComponent).join("/");
+        link.target = "_blank";
+        link.rel = "noopener";
+        item.append(link);
+      }
+      parent.append(item);
+    }
+  }
+
+  tree.replaceChildren();
+  appendChildren(tree, root);
+  document.getElementById("empty-tree").hidden = tree.childElementCount > 0;
+}
+
+window.addEventListener("origin-files-changed", renderFiles);
+renderFiles();
+</script>
+</body></html>
