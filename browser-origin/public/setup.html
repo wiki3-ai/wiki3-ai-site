@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publisher setup — Browser Origin</title>
+<style>
+  :root{font-family:system-ui,sans-serif;color:#202720;background:#f4f6f1}
+  body{margin:0 auto;padding:2rem 1.25rem;max-width:46rem;line-height:1.55}
+  h1{margin-top:0}
+  code{overflow-wrap:anywhere}
+  input{padding:.4rem .55rem;font:inherit;border:1px solid #c3cec0;border-radius:4px;width:100%;max-width:34rem}
+  button{padding:.5rem 1.1rem;font:inherit;font-weight:650;color:#fff;background:#176b4a;border:1px solid #176b4a;border-radius:6px;cursor:pointer}
+  button:disabled{opacity:.6;cursor:progress}
+  .muted{color:#536054;font-size:.92rem}
+  #status[data-state="error"]{color:#a03030}
+  table{border-collapse:collapse;margin:.5rem 0}
+  td{border-top:1px solid #d5ddd3;padding:.3rem .7rem .3rem 0;vertical-align:top}
+  td:first-child{color:#536054;white-space:nowrap}
+</style>
+</head><body>
+<h1>Publisher setup</h1>
+<p class="muted">One-time step for whoever runs this deployment. Visitors never see this page —
+they only click <b>Publish</b> and approve Cloudflare's consent screen.</p>
+
+<p>Create an API token with <b>Account → OAuth Clients → Edit</b> at
+<a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener">dash.cloudflare.com/profile/api-tokens</a>,
+paste it here, and select Create. The token is used once and is never stored.</p>
+
+<p><label for="token">API token</label><br>
+<input id="token" type="password" autocomplete="off" spellcheck="false"></p>
+<p><button id="create" type="button">Create OAuth client</button></p>
+<p id="status" role="status"></p>
+<div id="result"></div>
+
+<details>
+  <summary>Or fill the dashboard form yourself</summary>
+  <p class="muted">The form has no prefill parameters, so the values are listed here.</p>
+  <table>
+    <tr><td>Client name</td><td><code>Wiki3 Publish</code></td></tr>
+    <tr><td>Client URL</td><td><code id="client-uri"></code></td></tr>
+    <tr><td>Response type</td><td><code>code</code></td></tr>
+    <tr><td>Grant type</td><td><code>authorization_code</code></td></tr>
+    <tr><td>Token authentication</td><td><code>none</code> (PKCE)</td></tr>
+    <tr><td>Redirect URL</td><td><code id="redirect-uri"></code></td></tr>
+    <tr><td>Scopes</td><td><code>workers-scripts.write</code>, <code>workers-scripts.read</code>, <code>account-settings.read</code></td></tr>
+  </table>
+  <p class="muted">Then paste the client ID into <code>DEFAULT_CLIENT_ID</code> in
+  <code>public/publish.js</code>, or open <a href="./">the control page</a> → Advanced.</p>
+</details>
+
+<p><a href="./">← Back to the control page</a></p>
+<script type="module" src="./setup.js"></script>
+</body></html>

@@ -149,6 +149,12 @@ The redirect URI is the extensionless `/host/oauth-callback` because the assets 
 OAuth-grantable scope, so this step cannot be done from browser code — it is the
 equivalent of registering a "Sign in with GitHub" app, not something a visitor does.
 
+The dashboard's Create client form has no prefill parameters, so `/host/setup` does the
+same job through the API: paste a token with **OAuth Clients Write**, select Create, and
+it provisions the client with the values below and saves the `client_id` to
+`localStorage` for `publish.js`. The token is used once and never stored. The setup page
+also lists the values for anyone who prefers the form.
+
 What to enter in that form (`<worker-host>` is the deployed Worker host):
 
 | Field | Value |

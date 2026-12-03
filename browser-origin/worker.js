@@ -112,6 +112,18 @@ async function publishApi(req, url) {
           headers: { authorization: auth },
         }));
       }
+      case "/host/api/oauth-client": {
+        // One-time publisher setup: the dashboard form cannot be prefilled, so the
+        // setup page creates the client here with an API token the publisher pastes.
+        if (req.method !== "POST") return json(405, { error: "POST only" });
+        if (!auth) return json(401, { error: "missing bearer token" });
+        if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        return forward(await fetch(`${API}/accounts/${account}/oauth_clients`, {
+          method: "POST",
+          headers: { authorization: auth, "content-type": "application/json" },
+          body: await req.arrayBuffer(),
+        }));
+      }
       case "/host/api/deploy": {
         if (req.method !== "PUT") return json(405, { error: "PUT only" });
         if (!auth) return json(401, { error: "missing bearer token" });
