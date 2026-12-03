@@ -12,6 +12,11 @@ const RELAY = "/host/api";
 const STORE = "wiki3.publish";
 const COMPAT_DATE = "2026-11-01";
 
+// Space-delimited, and must be a subset of the client's registered scopes.
+// Cloudflare's consent page lists the scopes from this authorization request —
+// omitting it produces "0 total permissions" and a disabled Authorize button.
+const DEFAULT_SCOPES = "workers-scripts.write workers-scripts.read account-settings.read";
+
 // Registered once by whoever deploys this page (Manage Account → OAuth clients).
 // A public PKCE client has no secret, so the ID is safe to ship in the bundle.
 // Visitors never see or set this — they only approve the consent screen.
@@ -98,12 +103,16 @@ async function authorize() {
     client_id: cfg.clientId,
     redirect_uri: redirectUri(),
     state,
+    scope: cfg.scopes || DEFAULT_SCOPES,
     code_challenge: await s256(verifier),
     code_challenge_method: "S256",
   });
-  if (cfg.scopes) params.set("scope", cfg.scopes);
 
-  const popup = window.open(`${AUTH_URL}?${params}`, "wiki3-cloudflare-oauth", "width=520,height=700");
+  const popup = window.open(
+    `${AUTH_URL}?${params.toString().replace(/\+/g, "%20")}`,
+    "wiki3-cloudflare-oauth",
+    "width=520,height=700",
+  );
   if (!popup) throw new Error("The consent popup was blocked. Allow popups for this site and retry.");
   setStatus("Waiting for Cloudflare consent in the popup…");
 
