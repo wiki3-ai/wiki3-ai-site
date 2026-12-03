@@ -11,6 +11,7 @@ on:
 
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -38,6 +39,29 @@ jobs:
         with:
           # Upload pages subdir
           path: 'docs'
+      - name: Wait for Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..13}; do
+            if ! artifact_ids="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" --jq '.artifacts[] | select(.name == "github-pages" and .expired == false) | .id')"; then
+              echo "::error::Failed to query Actions artifacts."
+              exit 1
+            fi
+
+            if [ -n "$artifact_ids" ]; then
+              echo "Pages artifact is available."
+              exit 0
+            fi
+
+            if [ "$attempt" -lt 13 ]; then
+              echo "Pages artifact not indexed yet (attempt ${attempt}/13); retrying in 5 seconds."
+              sleep 5
+            fi
+          done
+
+          echo "::error::Pages artifact was not available after 60 seconds."
+          exit 1
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
