@@ -64,6 +64,57 @@ host page ships through the `[assets]` binding.
 Self-hosted GitHub and GitLab are explicitly unsupported by Workers Builds, so a
 self-hosted instance needs the external-CI route even though it speaks the same API.
 
+### One-click publish with OAuth, no API token in the page
+
+Cloudflare supports self-managed OAuth clients (**Manage Account → OAuth clients**,
+available on the Free plan). A browser app can use Authorization Code with PKCE and
+`token_endpoint_auth_method: none`, so no client secret ever reaches the page:
+
+```bash
+curl -X POST "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/oauth_clients" \
+  -H "Authorization: Bearer $API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "client_name": "Wiki3 Publish",
+    "client_uri": "https://wiki3.ai",
+    "grant_types": ["authorization_code"],
+    "response_types": ["code"],
+    "token_endpoint_auth_method": "none",
+    "redirect_uris": ["https://wiki3.ai/oauth/callback"],
+    "scopes": ["<scope-id: Workers Scripts write>", "<scope-id: Account read>"],
+    "allowed_cors_origins": ["https://wiki3.ai"]
+  }'
+```
+
+Scope IDs are the permission names returned by
+`GET https://api.cloudflare.com/client/v4/oauth/scopes` — Cloudflare does not
+publish a fixed list, and the IDs are not the same strings Wrangler requests.
+
+`allowed_cors_origins` is what makes `POST https://dash.cloudflare.com/oauth2/token`
+callable from `fetch()`. The endpoint varies on `Origin`, and returns no
+`Access-Control-Allow-Origin` until the origin is registered.
+
+Flow for a Publish button:
+
+1. Generate a verifier + S256 challenge, open
+   `https://dash.cloudflare.com/oauth2/auth?client_id=…&redirect_uri=…&response_type=code&code_challenge=…&code_challenge_method=S256&scope=…`
+   in a popup so the notebook keeps its state.
+2. The callback page posts `code` back to the opener and closes.
+3. Exchange it at `/oauth2/token` (PKCE verifier, no secret), then keep the access
+   token in memory only.
+4. `PUT /client/v4/accounts/{id}/workers/scripts/{name}` as a multipart request with
+   the `metadata` part and module files — the same call Wrangler makes. `offline_access`
+   gets a refresh token so the next Publish does not ask again.
+
+Scope caveat: Workers script scopes are account-wide, so a compromised page could
+overwrite any Worker in that account. Keep the token in memory, request only the
+Workers Scripts write scope, and point the consent screen at a dedicated account if
+the blast radius matters. Users can revoke at **Manage Account → Authorized apps**.
+
+Domain verification (`TXT` record with `cloudflare_oauth_client_publisher=…`) is
+required before the client can be made public; private clients only work for members
+of the owning account.
+
 ### With Wrangler (optional)
 
 ```bash
