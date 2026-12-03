@@ -83,10 +83,20 @@ $("create").addEventListener("click", async () => {
     });
 
     const clientId = client.client_id || client.id;
+    const scopes = client.scopes || [];
     $("client-id").value = clientId;
     localStorage.setItem(STORE, JSON.stringify({ ...saved, clientId, accountId }));
     $("token").value = "";
-    setStatus(`Client created and saved (${clientId}). The Publish button is ready.`);
+
+    if (!scopes.length) {
+      setStatus(
+        `Client ${clientId} was created with 0 scopes, so consent will grant no permissions. ` +
+        "Open it in OAuth clients, add the three scopes, and save.",
+        true,
+      );
+    } else {
+      setStatus(`Client created and saved (${clientId}) with ${scopes.length} scopes: ${scopes.join(", ")}.`);
+    }
   } catch (e) {
     setStatus(String(e.message || e), true);
   } finally {

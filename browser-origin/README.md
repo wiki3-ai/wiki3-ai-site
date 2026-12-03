@@ -168,6 +168,11 @@ What to enter in that form (`<worker-host>` is the deployed Worker host):
 For the live demo that is `https://wiki3-browser-origin.jim-2ad.workers.dev` with
 redirect `https://wiki3-browser-origin.jim-2ad.workers.dev/host/oauth-callback`.
 
+If the consent screen says **0 total permissions**, the client has no scopes — the
+token it issues cannot deploy anything. Edit the client and add Workers Scripts Write,
+Workers Scripts Read, and Account Settings Read. `/host/setup` prints the scopes the
+API returns so an empty-scope client is visible immediately.
+
 **Visitor (every publish).** Open `/host/`, mount a folder, select **Publish**, approve
 the Cloudflare consent screen. Nothing is typed; a public PKCE client ID is not a
 secret, so it ships in the bundle and the consent popup shows the account the user
