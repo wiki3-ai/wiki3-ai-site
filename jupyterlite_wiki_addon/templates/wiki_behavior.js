@@ -30,9 +30,8 @@
   // ships -- the rendered pages and the notebooks they render, not the JupyterLite app
   // shell, which is identical for every visitor and most of the bytes.
 
-  const ENGINE_URL = '/wiki3/engine.js?v=3';
+  const ENGINE_URL = '/wiki3/engine.js?v=4';
   const FILE_LIST = '/site-files.json';
-  const WORKER_NAME = 'wiki3-site';
 
   let running = false;
 
@@ -103,8 +102,10 @@
       done: (result) => {
         heading.textContent = 'Published';
         line.textContent = '';
-        note(`${result.workerName} → ${result.account}: ${result.files} file(s), ` +
-             `${result.blobs} blob(s), ${result.uploaded} new upload(s).`);
+        note(result.mode === 'site'
+          ? `${result.files} page(s) live, ${result.uploaded} new blob(s).`
+          : `${result.workerName} → ${result.account}: ${result.files} file(s), ` +
+            `${result.blobs} blob(s), ${result.uploaded} new upload(s).`);
         if (result.domainError) {
           note(`Custom domain not attached: ${result.domainError}`);
         }
@@ -184,7 +185,9 @@
         // and only then calls `loadFile`, once per blob that has to be sent.
         files: [],
         options: {
-          workerName: WORKER_NAME,
+          // Publish to this site, not to a copy: the pages become blobs and one pointer
+          // names the live tree. Nothing is deployed, so it is live immediately.
+          target: 'site',
           tree,
           // A published copy is the pages, not the app. Send anything else back here, so
           // its "edit" and "lab" links still work.

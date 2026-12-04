@@ -10,7 +10,7 @@
 // the Cloudflare relay, because api.cloudflare.com sends no CORS headers.
 
 import { memoryStore } from "./blobs.js";
-import { backup } from "./blossom.js";
+import { backup, sessionTicket } from "./blossom.js";
 import { buildManifest, manifestTree, readerSource } from "./manifest.js";
 
 const AUTH_URL = "https://dash.cloudflare.com/oauth2/auth";
@@ -464,7 +464,7 @@ async function deployAssets(files, account, workerName, onStatus) {
 // without reading every file: a republish only fetches the pages whose ETag moved and
 // takes the rest of the hashes from its own record. `load` becomes the fallback for a blob
 // the server has lost -- the bytes are still reachable at their path.
-async function deployManifest({ site, tree, store, account, workerName, onStatus, onLog, commit = null, load, fallback = null }) {
+async function deployManifest({ site, tree, store, account, workerName, onStatus, onLog, commit = null, load, fallback = null, target = "worker" }) {
   const server = `${location.origin}/blossom`;
 
   const manifestInput = tree
@@ -506,6 +506,37 @@ async function deployManifest({ site, tree, store, account, workerName, onStatus
     }
   }
 
+  const count = Object.keys(manifest.files).length;
+
+  // Publishing to the site is not a deployment: the pages are already blobs, so all that
+  // is left is to tell this origin which tree is live. That is one small PUT, and it is
+  // authorised by the Cloudflare account that owns the site -- the only account that may
+  // change it.
+  if (target === "site") {
+    onStatus(`Making ${count} file(s) live…`);
+    const ticket = await sessionTicket(server);
+    if (!ticket) throw new Error("Cloudflare sign-in did not produce a ticket, so the site cannot be updated.");
+    const response = await fetch(`${location.origin}/site/current`, {
+      method: "PUT",
+      headers: { authorization: `Ticket ${ticket}`, "content-type": "application/json" },
+      body: JSON.stringify({ cid }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.message || `the site refused the publish (${response.status})`);
+    }
+    onLog?.(`site now serves ${cid.slice(0, 12)} (${count} path(s), ${result.uploaded} uploaded)`);
+    return {
+      mode: "site",
+      uploaded: result.uploaded,
+      present: result.present,
+      manifest,
+      cid,
+      total: count,
+      url: location.origin,
+    };
+  }
+
   // The published reader is a Worker, and a Worker may not fetch another Worker on its
   // own zone (error 1042). So it reads blobs from the bucket's public URL instead.
   const info = await fetch(server, { headers: { accept: "application/json" } })
@@ -515,7 +546,6 @@ async function deployManifest({ site, tree, store, account, workerName, onStatus
     throw new Error("no public blob URL is configured (BLOB_PUBLIC_URL), so a published Worker could not read the blobs");
   }
 
-  const count = Object.keys(manifest.files).length;
   onStatus(`Publishing ${count} file(s)…`);
   await uploadScript(
     account,
@@ -569,6 +599,8 @@ export async function publishSite({ files, options = {}, onStatus = () => {}, on
 
   const config = await loadConfig();
   const clientId = options.clientId || config.clientId;
+  // "site" updates this origin's own content; "worker" deploys a copy to the account.
+  const target = options.target === "site" ? "site" : "worker";
   // An explicit name is taken as given; only a name derived from a title is prefixed.
   const workerName = options.workerName
     ? workerNameFrom(options.workerName)
@@ -629,6 +661,7 @@ export async function publishSite({ files, options = {}, onStatus = () => {}, on
       onLog,
       load,
       fallback: options.fallback || null,
+      target,
     });
   } catch (error) {
     // A locked bucket or a missing blob store should not block publishing, so fall back
@@ -642,6 +675,25 @@ export async function publishSite({ files, options = {}, onStatus = () => {}, on
       await deployAssets(site, account, workerName, onStatus);
     }
     published = { mode: "inline", uploaded: 0, present: 0 };
+  }
+
+  // Publishing to the site addresses that site; there is no worker to place and no
+  // hostname to attach, and asking the API for a subdomain would be a wasted call.
+  if (target === "site") {
+    return {
+      url: published.url,
+      workerUrl: "",
+      domain: "",
+      domainError: "",
+      workerName,
+      account: account.name,
+      mode: published.mode,
+      cid: published.cid || "",
+      files: published.total,
+      blobs: new Set(Object.values(published.manifest.files).map((entry) => entry.sha256)).size,
+      uploaded: published.uploaded,
+      present: published.present,
+    };
   }
 
   let workerUrl = "";
@@ -674,8 +726,8 @@ export async function publishSite({ files, options = {}, onStatus = () => {}, on
     account: account.name,
     mode: published.mode,
     cid: published.cid || "",
-    files: site.length,
-    blobs: new Set(site.map((file) => file.hash)).size,
+    files: published.total || site.length,
+    blobs: new Set(Object.values(published.manifest?.files || {}).map((entry) => entry.sha256)).size,
     uploaded: published.uploaded,
     present: published.present,
   };

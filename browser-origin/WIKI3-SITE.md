@@ -139,3 +139,34 @@ Cloudflare account, and the OAuth client must be allowed to read zones and manag
 domains — the status line says so plainly when it is not.
 
 Steps 1 and 3 are independent of 4; the reverse is not true, which is why git comes last.
+
+## Where the site's content lives
+
+Two layers, on purpose:
+
+| Layer | What | How it changes |
+| --- | --- | --- |
+| App shell | `/lab`, `/repl`, `/static`, kernels, `index.html` | A deploy (`npx wrangler deploy` uploads `docs/`) |
+| Content | `/wiki/*` and `/files/*` | **Publish**, from any browser, no deploy |
+
+The worker asks the bucket before the asset store: `GET /site/current` names a tree
+(`__site/current.json` in R2), the tree is fetched by its CID and verified against it, and
+every path in it is served from the blob it names. Everything else falls through to
+`[assets]`. That is why a published page is live in a second while a kernel or an
+extension still needs a build.
+
+The blob's hash is the response's `ETag`, so a page revalidates with a 304 instead of
+being re-sent — and `x-site-cid` says which tree answered.
+
+**Who may publish.** `SITE_PUBLISHERS` in `wrangler.toml` lists identities allowed to move
+the pointer: `cf:<account id>` for a Cloudflare login, `nostr:<pubkey>` for a signed event.
+Empty means nobody, and the site serves its deployed assets. A write is authorised by the
+caller's own Cloudflare session — the account that owns the site is the account that can
+change it, and no other.
+
+**Undoing a publish.** The pointer is one object:
+
+    npx wrangler r2 object delete wiki3-blossom/__site/current.json
+
+The site reverts to what was deployed, and the blobs stay in the bucket (they are shared
+with every published copy, so nothing is lost).

@@ -93,7 +93,7 @@ export function decodeAuthorization(value) {
 // The whole auth story: a signed kind 24242 event naming the action, the blob, and
 // when the permission runs out. `verify` is injected so this module stays crypto-free
 // and testable (worker.js passes nostr-tools' verifyEvent).
-export async function authorize(req, env, verify) {
+export async function authorize(req, env, verify, { actions = null } = {}) {
   const header = req.headers.get("authorization") || "";
 
   // A ticket from this Worker (obtained with a Cloudflare login) is the portable
@@ -139,11 +139,19 @@ export async function authorize(req, env, verify) {
   }
 
   const action = tag("t");
-  if (req.method === "PUT" && action !== "upload") {
-    return { ok: false, status: 400, error: 'the "t" tag must be "upload"' };
-  }
-  if (req.method === "DELETE" && action !== "delete") {
-    return { ok: false, status: 400, error: 'the "t" tag must be "delete"' };
+  // Routes that are not blob writes name their own action ("publish", for the site's
+  // pointer) so a signature made for one purpose cannot be replayed as another.
+  if (actions) {
+    if (!actions.includes(action)) {
+      return { ok: false, status: 400, error: `the "t" tag must be ${actions.map((a) => `"${a}"`).join(" or ")}` };
+    }
+  } else {
+    if (req.method === "PUT" && action !== "upload") {
+      return { ok: false, status: 400, error: 'the "t" tag must be "upload"' };
+    }
+    if (req.method === "DELETE" && action !== "delete") {
+      return { ok: false, status: 400, error: 'the "t" tag must be "delete"' };
+    }
   }
 
   const allowed = String(env?.ALLOWED_PUBKEYS || "")

@@ -101,6 +101,17 @@ export function forgetTicket() {
   cachedTicket = null;
 }
 
+/**
+ * A short-lived write credential minted from the Cloudflare session.
+ *
+ * Any write that should be "done by whoever holds this account's Cloudflare auth" uses
+ * this: the server verifies the token against api.cloudflare.com and reads the identity
+ * from it, so the client cannot claim to be someone else.
+ */
+export async function sessionTicket(server = "/blossom") {
+  return cloudflareTicket((server || "/blossom").replace(/\/+$/, ""));
+}
+
 const authorised = (signer, hash, action) =>
   signer.sign({
     kind: 24242,
