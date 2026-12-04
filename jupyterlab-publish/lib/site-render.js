@@ -10,7 +10,7 @@
  * writes a published one, differing only in the template it is handed. Anything else
  * would be a second definition of what a notebook looks like.
  */
-import { SITE_TEMPLATE, asPreview, escapeHtml, indexDocument, navHtml, } from './site-chrome';
+import { NAV_TEMPLATE_URL, SITE_TEMPLATE, asPreview, } from './site-chrome';
 import { PAGE_STYLESHEETS } from './site-theme';
 import { sha256Hex } from './site-cache';
 import { loadRenderer } from './renderer';
@@ -33,8 +33,14 @@ const joinText = (value) => Array.isArray(value) ? value.join('') : value === un
  * The template extends the exporter's document, so the cells, the stylesheet and
  * everything else about how a notebook looks stay the exporter's.
  */
-function siteSettings() {
-    return { template: 'wiki3-site', templates: [{ name: 'wiki3-site', source: SITE_TEMPLATE }] };
+async function siteSettings() {
+    return {
+        template: 'wiki3-site',
+        templates: [
+            { name: 'wiki3-site', source: SITE_TEMPLATE },
+            { name: 'wiki-nav', source: await addonTemplate(NAV_TEMPLATE_URL) },
+        ],
+    };
 }
 async function findNotebooks(contents, path, found) {
     let listing;
@@ -93,60 +99,61 @@ function actionsFor(path) {
         { label: 'down', href: sourcePathOf(path), download: true },
     ];
 }
-function rowFor(notebook) {
-    const href = notebook.path
-        .slice(notebook.dir ? notebook.dir.length + 1 : 0)
-        .replace(/\.ipynb$/i, '.html');
-    const actions = [
-        `<a class="jp-Button" href="/notebooks/index.html?path=${encodePath(notebook.path)}"` +
-            ` target="_blank" rel="noopener noreferrer" aria-label="Edit" title="Edit">edit</a>`,
-        `<a class="jp-Button" href="/lab/index.html?path=${encodePath(notebook.path)}"` +
-            ` target="_blank" rel="noopener noreferrer" aria-label="Open in JupyterLab" title="Open in JupyterLab">lab</a>`,
-        `<a class="jp-Button" href="${sourcePathOf(notebook.path)}"` +
-            ` download aria-label="Download" title="Download">down</a>`,
-    ].join('');
-    return (`<li class="wiki-row" role="listitem">` +
-        `<div class="wiki-row-actions" role="group" aria-label="Actions">${actions}</div>` +
-        `<span class="wiki-name"><a href="${encodePath(href)}" title="${escapeHtml(notebook.title)}">` +
-        `${escapeHtml(stemOf(notebook.path))}</a></span>` +
-        `</li>`);
+/** A template from the addon, fetched once. */
+const templateCache = new Map();
+function addonTemplate(url) {
+    let pending = templateCache.get(url);
+    if (!pending) {
+        pending = fetch(url, { cache: 'force-cache' })
+            .then((response) => (response.ok ? response.text() : ''))
+            .catch(() => '');
+        templateCache.set(url, pending);
+    }
+    return pending;
 }
-/** The index for one directory: the notebooks in it, then the folders below it. */
-function indexFor(dir, notebooks) {
+/** The addon's index template, fetched once. */
+let indexPathPromise = null;
+function indexPathTemplate() {
+    if (!indexPathPromise) {
+        indexPathPromise = fetch('/static/wiki-index.j2', { cache: 'force-cache' })
+            .then((response) => (response.ok ? response.text() : ''))
+            .catch(() => '');
+    }
+    return indexPathPromise;
+}
+/**
+ * The index for one directory: the notebooks in it, then the folders below it.
+ *
+ * The markup is the addon's `wiki_index.html.j2` -- the template this site has always used
+ * for its listings. This function only decides what it is told.
+ */
+async function indexFor(renderer, dir, notebooks) {
     const here = notebooks.filter((notebook) => notebook.dir === dir);
     const below = notebooks.filter((notebook) => notebook.dir.startsWith(dir ? `${dir}/` : '') && notebook.dir !== dir);
-    const folders = [...new Set(below.map((notebook) => notebook.dir.slice(dir ? dir.length + 1 : 0).split('/')[0]))];
-    const rows = here
+    const folders = [
+        ...new Set(below.map((notebook) => notebook.dir.slice(dir ? dir.length + 1 : 0).split('/')[0])),
+    ].sort();
+    const href = (notebook) => notebook.path.slice(notebook.dir ? notebook.dir.length + 1 : 0).replace(/\.ipynb$/i, '.html');
+    const entries = here
         .slice()
         .sort((a, b) => stemOf(a.path).localeCompare(stemOf(b.path)))
-        .map(rowFor)
-        .join('\n');
-    const folderRows = folders
-        .sort()
-        .map((name) => {
-        const href = `./${encodePath(name)}/index.html`;
-        return (`<li class="wiki-row" role="listitem"><span class="wiki-name">` +
-            `<a href="${href}">${escapeHtml(name)}/</a></span></li>`);
-    })
-        .join('\n');
-    const empty = rows || folderRows ? '' : '<p>No notebooks here yet.</p>';
-    const body = (rows ? `<section class="wiki-files"><ul class="wiki-list" role="list">\n${rows}\n</ul></section>` : '') +
-        (folderRows ? `<section class="wiki-folders"><ul class="wiki-list" role="list">\n${folderRows}\n</ul></section>` : '') +
-        empty;
+        .map((notebook) => ({
+        html_href: href(notebook),
+        edit_href: `/notebooks/index.html?path=${encodePath(notebook.path)}`,
+        lab_href: `/lab/index.html?path=${encodePath(notebook.path)}`,
+        download_href: sourcePathOf(notebook.path),
+        static_href: pagePathOf(notebook.path),
+        title_attr: notebook.title,
+        rel_display: stemOf(notebook.path),
+    }));
     const title = dir ? dir.split('/').pop() || 'Wiki' : 'Wiki';
-    const nav = navHtml({
-        crumbs: breadcrumbsFor(dirOf(dir)),
-        actions: [
-            { label: 'files', href: '/tree/index.html' },
-            { label: 'lab', href: '/lab/index.html' },
-        ],
-        publishPath: indexPathOf(dir),
-    });
-    const html = indexDocument({
+    const html = await renderer.renderTemplate(await indexPathTemplate(), {
         title,
+        toolbar_title: dir ? title : 'Wiki3.ai index',
+        breadcrumbs: breadcrumbsFor(dir),
+        entries,
+        subdirs: folders.map((name) => ({ name, href: `./${encodePath(name)}/index.html` })),
         stylesheets: PAGE_STYLESHEETS,
-        nav,
-        body: `<h1>${escapeHtml(title)}</h1>\n${body}`,
     });
     return { path: indexPathOf(dir), title, html };
 }
@@ -227,16 +234,15 @@ export async function renderSite(options) {
         // Rendering is a function of the saved JSON: this reads cells and outputs, and there
         // is no kernel, session or model in this path to execute anything with. The document
         // comes from the exporter, with a template that adds the site's own navigation.
-        const html = await renderer.renderNotebook(content, siteSettings(), {
+        const html = await renderer.renderNotebook(content, await siteSettings(), {
             page_title: title,
             stylesheets: PAGE_STYLESHEETS,
             content_class: 'wiki-main',
-            nav_html: navHtml({
-                title,
-                crumbs: breadcrumbsFor(dir),
-                actions: actionsFor(path),
-                publishPath: pagePathOf(path),
-            }),
+            // The bar's markup is the addon's template; only its content is decided here.
+            breadcrumbs: breadcrumbsFor(dir),
+            title,
+            actions: actionsFor(path),
+            publish_path: pagePathOf(path),
         });
         const notebook = {
             path,
@@ -296,7 +302,7 @@ export async function renderSite(options) {
                     continue;
                 }
             }
-            const page = indexFor(dir, entries);
+            const page = await indexFor(renderer, dir, entries);
             files.push({ path: page.path, text: page.html, type: 'text/html; charset=utf-8' });
             pages.push(page);
             paths.push(page.path);

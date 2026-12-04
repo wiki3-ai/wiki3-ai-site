@@ -39,9 +39,21 @@ class WikiPageAddon(BaseAddon):
         # JupyterLab's component CSS as nbconvert inlined it, and the toolbar styling from
         # the addon template that produced the nbconvert-era pages. A page links these, so
         # nothing about how it looks is written into the browser bundle.
-        for name in ("wiki.css", "jupyterlab-pygments.css", "jupyterlab.css"):
-            asset_src = Path(__file__).parent / "static" / name
-            asset_dest = manager.output_dir / "static" / name
+        assets = [
+            (Path(__file__).parent / "static" / name, manager.output_dir / "static" / name)
+            for name in ("wiki.css", "jupyterlab-pygments.css", "jupyterlab.css")
+        ]
+        # The index page's markup is a template here, not code in the browser bundle.
+        assets.append(
+            (self._template_dir / "wiki_index.html.j2", manager.output_dir / "static" / "wiki-index.j2")
+        )
+        # And the bar a notebook page carries, so no page markup lives in the bundle.
+        assets.append(
+            (self._template_dir / "wiki_nav.html.j2", manager.output_dir / "static" / "wiki-nav.j2")
+        )
+
+        for asset_src, asset_dest in assets:
+            name = asset_src.name
 
             yield self.task(
                 name=f"copy:{name}",

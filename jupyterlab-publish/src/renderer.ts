@@ -30,6 +30,11 @@ export interface Renderer {
   ): Promise<string>;
   /** Changes when the rendered markup changes. */
   RENDERER_VERSION: string;
+  /** Render a template -- the site's own pages are templates, not strings of HTML here. */
+  renderTemplate(
+    source: string,
+    context: Record<string, unknown>
+  ): Promise<string>;
 }
 
 /** Where the compiled renderer sits, relative to the app root. */

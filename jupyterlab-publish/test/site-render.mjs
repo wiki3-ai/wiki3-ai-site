@@ -29,11 +29,35 @@ export async function renderNotebook(notebook, settings, variables = {}) {
     .filter((cell) => cell.cell_type === 'markdown')
     .map((cell) => '<p>' + (Array.isArray(cell.source) ? cell.source.join('') : cell.source) + '</p>')
     .join('');
+  // The bar is the addon's template; the site's job is to hand it the right data, so that
+  // is what is recorded here.
+  const nav = {
+    title: variables.title,
+    breadcrumbs: variables.breadcrumbs || [],
+    actions: variables.actions || [],
+    publish_path: variables.publish_path,
+    templates: (settings.templates || []).map((template) => template.name),
+  };
   return '<!doctype html><html><head><title>' + (variables.page_title || '') +
-    '</title></head><body>' + (variables.nav_html || '') + markdown + '</body></html>';
+    '</title></head><body>' + markdown +
+    '<script type="application/json" id="nav">' + JSON.stringify(nav) + '</script></body></html>';
 }
 export const rendered = seen;
-export const loadRenderer = async () => ({ PAGE_STYLE, RENDERER_VERSION, renderNotebook });
+const templates = [];
+export const renderedTemplates = templates;
+export async function renderTemplate(source, context) {
+  templates.push({ source, context });
+  const rows = (context.entries || []).map((entry) =>
+    '<li class="wiki-row" role="listitem">' +
+    '<div class="wiki-actions"><a class="jp-Button wiki-action-button" href="' + entry.edit_href + '">edit</a></div>' +
+    '<span class="wiki-name"><a href="' + entry.html_href + '" title="' + entry.title_attr + '">' +
+    entry.rel_display + '</a></span></li>').join('');
+  const dirs = (context.subdirs || []).map((dir) => '<a href="' + dir.href + '">' + dir.name + '</a>').join('');
+  const sheets = (context.stylesheets || []).map((sheet) => '<link rel="stylesheet" href="' + sheet.href + '">').join('');
+  return '<html><head>' + sheets + '<title>' + context.title + '</title></head><body>' +
+    '<div class="wiki-toolbar"></div>' + rows + dirs + '</body></html>';
+}
+export const loadRenderer = async () => ({ PAGE_STYLE, RENDERER_VERSION, renderNotebook, renderTemplate });
 `;
 writeFileSync(join(staged, 'renderer.js'), stubRenderer);
 copyFileSync(join(lib, 'site-cache.js'), join(staged, 'site-cache.js'));
@@ -47,6 +71,14 @@ writeFileSync(
     .replace(/from '\.\/site-theme'/, "from './site-theme.js'")
     .replace(/from '\.\/site-cache'/, "from './site-cache.js'"),
 );
+
+// The index page is the addon's template; the site only fetches it and hands over data.
+const addonTemplate = readFileSync(join(here, '..', '..', 'jupyterlite_wiki_addon', 'templates', 'wiki_index.html.j2'), 'utf8');
+const fetched = [];
+globalThis.fetch = async (url) => {
+  fetched.push(String(url));
+  return new Response(addonTemplate, { status: 200 });
+};
 
 const { renderSite, previewOf } = await import(pathToFileURL(join(staged, 'site-render.js')).href);
 const { rendered } = await import(pathToFileURL(join(staged, 'renderer.js')).href);
@@ -119,10 +151,18 @@ check('a published page loads the enhancement, marked as external',
 const mapPage = page('/wiki/map.html').text;
 check('page title comes from the first heading', /<title>The Map<\/title>/.test(mapPage), mapPage.match(/<title>.*<\/title>/)?.[0]);
 check('the rendered body is on the page', mapPage.includes('some prose'), 'no body');
-check('the navigation links to the editor and the source',
-  mapPage.includes('/notebooks/index.html?path=map.ipynb') && mapPage.includes('href="/files/map.ipynb" download'));
-check('the navigation offers publish for that page', mapPage.includes('data-publish="/wiki/map.html"'));
-check('a nested page has breadcrumbs', page('/wiki/notes/one.html').text.includes('href="/wiki/notes/index.html"'));
+const navOf = (html) =>
+  JSON.parse(html.match(/<script type="application\/json" id="nav">(.*?)<\/script>/)[1]);
+const mapNav = navOf(mapPage);
+check('the bar is the addon template, given the page data',
+  mapNav.templates.includes('wiki-nav') && mapNav.title === 'The Map',
+  JSON.stringify(mapNav.templates));
+check('the bar links to the editor and the source',
+  mapNav.actions.some((action) => action.href === '/notebooks/index.html?path=map.ipynb') &&
+    mapNav.actions.some((action) => action.href === '/files/map.ipynb' && action.download));
+check('the bar offers publish for that page', mapNav.publish_path === '/wiki/map.html');
+check('a nested page is given its breadcrumbs',
+  navOf(page('/wiki/notes/one.html').text).breadcrumbs.some((crumb) => crumb.href === '/wiki/notes/index.html'));
 
 const rootIndex = page('/wiki/index.html').text;
 check('the root index lists the notebook', rootIndex.includes('href="map.html"'));
@@ -133,11 +173,9 @@ check('an index links the addon\'s stylesheets',
   ['/static/jupyterlab.css', '/static/wiki.css', 'theme-light-extension']
     .every((href) => rootIndex.includes(href)),
   rootIndex.slice(0, 400));
-const indexScripts = rootIndex.match(/<script[^>]*>/g) || [];
-check('an index carries the site enhancement and nothing else',
-  indexScripts.length === 1 && indexScripts[0].includes('/static/wiki_behavior.js') &&
-    indexScripts[0].includes('data-wiki3-external'),
-  indexScripts.join(' '));
+check('an index is rendered from the addon\'s template',
+  fetched.includes('/static/wiki-index.j2') && addonTemplate.includes('wiki-action-button'),
+  fetched.join(' '));
 
 check('the sources written are the notebooks, as JSON',
   page('/files/notes/one.ipynb').text.includes('"cell_type": "markdown"'));

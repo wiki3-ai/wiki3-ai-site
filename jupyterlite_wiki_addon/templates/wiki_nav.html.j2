@@ -1,0 +1,24 @@
+{# The bar over a notebook page. Same classes and structure as the index page's toolbar,
+   so a page and the listing that links to it are the same object. #}
+<div class="wiki-toolbar" role="toolbar" aria-label="Wiki navigation">
+  <div class="wiki-toolbar-left">
+    <a class="jp-Button wiki-home" href="/">home</a>
+    {% if breadcrumbs %}
+    <nav class="wiki-breadcrumbs" aria-label="Breadcrumb">
+      {% for crumb in breadcrumbs %}
+      {% if not loop.first %}<span class="wiki-breadcrumb-sep" aria-hidden="true">/</span>{% endif %}
+      <a class="jp-Button" href="{{ crumb.href }}">{{ crumb.name }}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+    {% if title %}<span class="wiki-toolbar-title" title="{{ title }}">{{ title }}</span>{% endif %}
+  </div>
+  <div class="wiki-toolbar-actions" role="group" aria-label="Global actions">
+    {% for action in actions %}
+    <a class="jp-Button wiki-action-button" href="{{ action.href }}"{% if action.download %} download aria-label="Download" title="Download"{% else %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ action.label }}</a>
+    {% endfor %}
+    {% if publish_path %}
+    <button type="button" class="jp-Button wiki-action-button wiki-publish-button" data-publish="{{ publish_path }}" aria-label="Publish this site" title="Publish">publish</button>
+    {% endif %}
+  </div>
+</div>
