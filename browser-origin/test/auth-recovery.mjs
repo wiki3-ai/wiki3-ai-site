@@ -3,7 +3,10 @@
 // The bug: a token in sessionStorage was trusted. Once Cloudflare stopped accepting it,
 // publishing failed with "sign-in did not produce a ticket" and never offered to sign in.
 //
-//   node /tmp/engine-auth-test.mjs
+//   node test/auth-recovery.mjs
+//
+// It loads the bundle the site actually ships (docs/wiki3/engine.js), so it fails if the
+// bundle is stale.
 
 const store = new Map([['wiki3.publish.token', 'a-stale-token']]);
 
@@ -40,7 +43,7 @@ globalThis.window = {
   removeEventListener: () => undefined,
 };
 
-const engine = await import('/workspaces/wiki3-ai-site/docs/wiki3/engine.js');
+const engine = await import(new URL('../../docs/wiki3/engine.js', import.meta.url).href);
 
 const clientId = '0123456789abcdef0123456789abcdef';
 let message = null;
