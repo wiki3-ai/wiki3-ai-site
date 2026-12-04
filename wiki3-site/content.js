@@ -110,14 +110,17 @@ export async function serveContent(req, env, url) {
   const tree = await currentTree(env);
   if (!tree) return null;
 
-  // The site root is the wiki index, but it has to be served from `/wiki/` or its relative
-  // links resolve against the wrong directory. A redirect is the honest answer: the page
-  // then behaves exactly as deployed, and `home` links back here resolve to the same place.
-  if (url.pathname === "/" && tree["/wiki/index.html"]) {
-    return Response.redirect(new URL("/wiki/", url).toString(), 302);
-  }
+  const pathname = decodeURIComponent(url.pathname);
 
-  const hit = pick(tree, decodeURIComponent(url.pathname));
+  // The app shell owns `/` and `/index.html`. Both are the JupyterLite launcher, and the
+  // lite apps read their configuration out of that page (`jupyter-config-data`): every
+  // app fetches `/index.html` for its parent directory, so answering it with a wiki page
+  // breaks /lab and /notebooks outright. The launcher redirects itself to `appUrl`
+  // (`./wiki`), which is the site's front page -- and from `/wiki/` the page's relative
+  // links resolve correctly, which is why the front page must not be served from `/`.
+  if (pathname === "/" || pathname === "/index.html") return null;
+
+  const hit = pick(tree, pathname);
   if (!hit) return null;
 
   const etag = `"${hit.entry.sha256}"`;
