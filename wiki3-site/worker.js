@@ -292,22 +292,6 @@ export default {
       return promotePointer(req, env, verifyEvent);
     }
 
-    // The editor belongs to the drafting host and to no other. A second editor origin is a
-    // second drive in a different browser storage, which can drift from the one that is
-    // synced, and the published Worker holds no ticket secret, so a sync here could only
-    // fail after asking for consent. So `/lab` is sent where it is meant to run, with the
-    // path and query intact -- `?wiki3=publish` from a published page still works.
-    const drafting = String(env.DRAFT_ORIGIN || "").replace(/\/+$/, "");
-    if (drafting && (url.pathname === "/lab" || url.pathname.startsWith("/lab/"))) {
-      try {
-        if (new URL(drafting).host !== url.host) {
-          return Response.redirect(drafting + url.pathname + url.search, 302);
-        }
-      } catch (error) {
-        // A malformed DRAFT_ORIGIN must not take the site down; the editor serves as usual.
-      }
-    }
-
     const published = await serveContent(req, env, url, siteOf(url));
     if (published) return published;
 

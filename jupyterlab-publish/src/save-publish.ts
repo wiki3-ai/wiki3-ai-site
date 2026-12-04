@@ -13,6 +13,7 @@
 
 import { ContentsLike, RenderedSite, renderSite } from './site-render';
 import { rendererIdentitySource } from './renderer';
+import { loadEngine } from './wiki3-publish';
 import {
   SiteStore,
   loadRecords,
@@ -36,18 +37,10 @@ export type SiteTree = Record<string, TreeEntry>;
 // author saved yesterday are the pages a sync uploads today.
 
 let storePromise: Promise<SiteStore> | null = null;
-let enginePromise: Promise<any> | null = null;
 
-/** The publish engine, loaded once. */
-export function loadEngine(): Promise<any> {
-  if (!enginePromise) {
-    enginePromise = import(`${location.origin}/wiki3/engine.js?v=7`).catch((error: unknown) => {
-      enginePromise = null;
-      throw error;
-    });
-  }
-  return enginePromise;
-}
+// One loader for one engine: the version query lives in `wiki3-publish.ts`, so the store,
+// the publish and the sign-in can never be talking to two different bundles.
+export { loadEngine } from './wiki3-publish';
 
 export function siteStore(): Promise<SiteStore> {
   if (!storePromise) {
@@ -119,50 +112,30 @@ export function clearPending(): void {
   localStorage.removeItem(PENDING_KEY);
 }
 
-// ---- the badge -------------------------------------------------------------
-// A saved page that was not synced has to say so. This is that: it stays until the site
-// is synced, and clicking it is the deliberate act that syncs.
+// ---- what is waiting -------------------------------------------------------
+// A saved page that is not published yet has to be visible, but the place for that is the
+// status bar, not a box floating over the notebook. This module knows the count; the
+// caller owns how it is shown.
 
-export function refreshSyncBadge(onSync: () => void): void {
+/** How many pages are stored here but not on the server yet. */
+export function pendingPageCount(): number {
   const paths = pendingPaths();
-  const existing = document.getElementById('wiki3-sync-badge');
-
-  if (!paths.length) {
-    existing?.remove();
-    return;
-  }
-
-  const badge = (existing || document.createElement('button')) as HTMLButtonElement;
-  // Count pages, not paths: a saved notebook is one page and its source, and "2 pages
-  // saved" for one notebook would be a lie about what has to be synced.
-  const pageCount = paths.filter((path) => path.endsWith('.html')).length || paths.length;
-  badge.id = 'wiki3-sync-badge';
-  badge.setAttribute('type', 'button');
-  badge.title = paths.slice(0, 12).join('\n') + (paths.length > 12 ? `\n… ${paths.length - 12} more` : '');
-  badge.textContent =
-    `${pageCount} page${pageCount === 1 ? '' : 's'} saved here, not on Cloudflare — Sync`;
-  badge.style.cssText =
-    'position:fixed;right:16px;bottom:16px;z-index:9999;max-width:26rem;padding:8px 12px;border-radius:6px;' +
-    'border:1px solid #b98900;background:#fff8e1;color:#4a3a00;cursor:pointer;text-align:left;' +
-    'font:13px/1.45 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.2)';
-
-  const run = () => {
-    badge.disabled = true;
-    Promise.resolve(onSync()).finally(() => {
-      badge.disabled = false;
-      refreshSyncBadge(onSync);
-    });
-  };
-  badge.onclick = run;
-  if (!existing) document.body.append(badge);
+  // Count pages, not paths: one saved notebook is a page and its source, and saying "2
+  // pages" about one notebook would be a lie about what has to be published.
+  return paths.filter((path) => path.endsWith('.html')).length || paths.length;
 }
 
 // ---- saving ----------------------------------------------------------------
 
 export interface SaveOptions {
   contents: ContentsLike;
-  /** Put the sync badge back on screen; the caller owns what it does when clicked. */
-  onSync: () => void;
+  /**
+   * Called with the number of unpublished pages. `changed` is false for the call made when
+   * watching starts, which is a state report rather than a save.
+   */
+  onPending: (count: number, changed: boolean) => void;
+  /** Called when a save could not reach the store; nothing else in the app can report it. */
+  onError?: (message: string) => void;
 }
 
 /**
@@ -203,7 +176,7 @@ export async function storeSavedNotebook(path: string, options: SaveOptions): Pr
 
   const written = rendered.files.map((file) => (file.path.startsWith('/') ? file.path : `/${file.path}`));
   markPending(...written);
-  refreshSyncBadge(options.onSync);
+  options.onPending(pendingPageCount(), true);
   return written;
 }
 
@@ -234,7 +207,10 @@ export function watchNotebookSaves(tracker: any, options: SaveOptions): void {
       })
       .catch((error: unknown) => {
         console.error('[wiki3 site] save did not reach the store', error);
-        notice(`${path} saved, but its page could not be updated here: ${(error as Error)?.message || error}`);
+        options.onError?.(
+          `${path} was saved, but its page could not be updated in this browser: ` +
+            `${(error as Error)?.message || error}`,
+        );
       })
       .finally(() => {
         if (running.get(path) === next) running.delete(path);
@@ -265,16 +241,5 @@ export function watchNotebookSaves(tracker: any, options: SaveOptions): void {
   });
   if (tracker.currentWidget) watch(tracker.currentWidget);
 
-  refreshSyncBadge(options.onSync);
-}
-
-function notice(message: string): void {
-  const box = document.createElement('div');
-  box.setAttribute('role', 'alert');
-  box.textContent = message;
-  box.style.cssText =
-    'position:fixed;right:16px;bottom:64px;z-index:9999;max-width:26rem;padding:8px 12px;border-radius:6px;' +
-    'background:#7a1f1f;color:#fff;font:13px/1.45 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25)';
-  document.body.append(box);
-  window.setTimeout(() => box.remove(), 9000);
+  options.onPending(pendingPageCount(), false);
 }

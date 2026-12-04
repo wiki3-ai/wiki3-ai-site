@@ -6,14 +6,32 @@
  * pages are rendered here, from these notebooks, through this app's renderers, and made
  * live by the account that owns the site. The site's own Publish button hands off to that
  * command -- there is no notebook toolbar button, because a page is not a notebook.
+ *
+ * Publishing presents itself the way the rest of JupyterLab does: a status bar item that
+ * is always truthful, commands in a Site menu and the palette, settings in the Settings
+ * Editor, and news in the notification centre. Saving a notebook publishes it, so for an
+ * author the feature is "save", and the site is never out of date by accident.
  */
 import { registerGitCommands } from './git-commands';
-import { isDraftingHost, promoteSiteToLive, publishSiteFromDrive, showDraftingNotice, } from './site-publish';
-import { watchNotebookSaves } from './save-publish';
-/** The command the site's Publish button runs, and the palette offers. */
+import { openSetup, promoteDraftToLive, publishSiteFromDrive, signIn, signOut, } from './site-publish';
+import { loadEngine, pendingPageCount, watchNotebookSaves } from './save-publish';
+import { createSiteUi } from './site-ui';
+import { SITE_SETTINGS_DEFAULTS, readSiteSettings, watchSiteSettings } from './site-settings';
+/** Publish now: the whole site, from what this browser holds. */
 export const PUBLISH_SITE = 'wiki3:site:publish';
-/** Point the published site (wiki3.dev) at the tree this browser has. */
-export const PUBLISH_LIVE = 'wiki3:site:live';
+/** Look at the pages without publishing. */
+export const PREVIEW_SITE = 'wiki3:site:preview';
+/** Open the site in a new tab. */
+export const OPEN_SITE = 'wiki3:site:open';
+/** Sign in / out of the Cloudflare account that owns the site. */
+export const SIGN_IN = 'wiki3:site:sign-in';
+export const SIGN_OUT = 'wiki3:site:sign-out';
+/** Create the OAuth client this site publishes with. */
+export const PUBLISHER_SETUP = 'wiki3:site:setup';
+/** Point the live site at the draft tree. The cheap, deliberate publish. */
+export const PROMOTE_DRAFT = 'wiki3:site:promote';
+/** Open these settings in the Settings Editor. */
+export const SITE_SETTINGS = 'wiki3:site:settings';
 // Type-safe window access
 const win = window;
 console.log('[wiki3-extension/federation] Setting up Module Federation container');
@@ -60,97 +78,230 @@ const container = {
         if (module === './extension') {
             return async () => {
                 const notebookModule = await importShared('@jupyterlab/notebook');
-                // The palette is the one place a user reliably finds a command, so ask for it.
+                // Taken from the shared scope, never bundled: a second copy of apputils would mean
+                // a second set of token identities, and a dialog opened against the wrong one
+                // simply never appears.
                 const apputils = await importShared('@jupyterlab/apputils').catch(() => null);
+                const lumino = await importShared('@lumino/widgets').catch(() => null);
+                const statusModule = await importShared('@jupyterlab/statusbar').catch(() => null);
+                const settingModule = await importShared('@jupyterlab/settingregistry').catch(() => null);
+                const mainMenuModule = await importShared('@jupyterlab/mainmenu').catch(() => null);
                 const { INotebookTracker } = notebookModule;
-                const ICommandPalette = apputils?.ICommandPalette;
-                // Named rather than positional: `activate` receives injections in the order of
-                // `requires`, and one more optional service should not reshuffle the arguments.
                 const optional = [];
-                if (ICommandPalette)
-                    optional.push(['palette', ICommandPalette]);
+                if (apputils?.ICommandPalette)
+                    optional.push(['palette', apputils.ICommandPalette]);
+                if (settingModule?.ISettingRegistry)
+                    optional.push(['settings', settingModule.ISettingRegistry]);
+                if (mainMenuModule?.IMainMenu)
+                    optional.push(['mainMenu', mainMenuModule.IMainMenu]);
+                if (statusModule?.IStatusBar)
+                    optional.push(['statusBar', statusModule.IStatusBar]);
                 const plugin = {
                     id: '@wiki3-ai/jupyterlab-publish:plugin',
                     description: 'Version control for the drive, and publishing the site from it',
                     autoStart: true,
-                    requires: [INotebookTracker, ...optional.map(([, token]) => token)],
+                    requires: [INotebookTracker].filter(Boolean),
+                    optional: optional.map(([, token]) => token),
                     activate: (app, tracker, ...given) => {
                         const service = {};
                         optional.forEach(([name], index) => {
                             service[name] = given[index];
                         });
                         const palette = service.palette;
+                        const settingRegistry = service.settings;
+                        const mainMenu = service.mainMenu;
+                        const statusBar = service.statusBar;
                         console.log('[wiki3-extension] Extension activated');
-                        // HTML export is `jupyterlite-html-exporter`'s job (MathJax, Shiki, minijinja
-                        // templates), registered by that extension into JupyterLite's export registry.
-                        // Registering a second `HTML` here would silently shadow it: the registry is a
-                        // Map keyed by the format name, so the last plugin to activate wins.
+                        let settings = { ...SITE_SETTINGS_DEFAULTS };
+                        const ui = createSiteUi({
+                            app,
+                            apputils,
+                            Widget: lumino?.Widget,
+                            statusBar,
+                            onClick: () => void app.commands.execute(PUBLISH_SITE),
+                        });
+                        // ---- publishing --------------------------------------------------
+                        // One publish at a time: two uploads of the same site would race, and the
+                        // second would be answering a question the first had already settled.
+                        let inflight = null;
+                        const publish = (options = {}) => {
+                            if (inflight)
+                                return inflight;
+                            inflight = publishSiteFromDrive({
+                                contents: app.serviceManager.contents,
+                                ui,
+                                // "Live" is the host's own content, which is what an author means by
+                                // publishing; "draft" is the one setting that sends work elsewhere.
+                                target: settings.target === 'draft' ? 'draft' : undefined,
+                                previewOnly: options.previewOnly,
+                                showDetails: settings.showDetails,
+                            })
+                                .catch(() => null)
+                                .finally(() => {
+                                inflight = null;
+                            });
+                            return inflight;
+                        };
+                        const showPending = (count) => {
+                            if (!count)
+                                return;
+                            ui.set({
+                                phase: 'pending',
+                                label: `${count} page${count === 1 ? '' : 's'} to publish`,
+                                detail: `${count} page(s) are stored in this browser but not on the server yet`,
+                            });
+                        };
+                        let timer = 0;
+                        const schedulePublish = () => {
+                            window.clearTimeout(timer);
+                            const delay = Math.max(0, settings.publishDelay) * 1000;
+                            timer = window.setTimeout(() => void publish(), delay);
+                        };
                         // Commit, revert and history for the open file. File commands, so they are
                         // on the file (context menu) and in the palette, not on a toolbar.
                         registerGitCommands(app, tracker, palette);
-                        // The site: render every notebook on this drive, in this browser, and make
-                        // that tree live. Runs from the site's Publish button (which opens this app
-                        // with `?wiki3=publish`) and from the palette for a site that has none yet.
                         app.commands.addCommand(PUBLISH_SITE, {
-                            label: 'Sync this site to the draft',
-                            caption: 'Render and upload the pages this browser holds; the live site is unchanged',
-                            isEnabled: () => true,
-                            // Neither a sync nor a promotion means anything on the published host: it has
-                            // its own drive and no signing secret, so the only useful answer is where the
-                            // editor actually lives.
-                            execute: async () => {
-                                if (!(await isDraftingHost()))
-                                    return showDraftingNotice();
-                                // The outcome is returned, not swallowed: the Publish button chains the
-                                // promotion onto it, and a sync that failed must not promote the old draft.
-                                return publishSiteFromDrive({
-                                    contents: app.serviceManager.contents,
-                                    onSync: () => void app.commands.execute(PUBLISH_SITE),
-                                }).catch(() => null);
+                            label: 'Publish the site',
+                            caption: 'Render and upload every notebook on this drive, and make that tree live',
+                            isEnabled: () => inflight === null,
+                            execute: () => publish(),
+                        });
+                        app.commands.addCommand(PREVIEW_SITE, {
+                            label: 'Preview the site',
+                            caption: 'Render the pages and show them; nothing is published',
+                            isEnabled: () => inflight === null,
+                            execute: () => publish({ previewOnly: true }),
+                        });
+                        app.commands.addCommand(OPEN_SITE, {
+                            label: 'Open the published site',
+                            caption: 'Open this site in a new tab',
+                            execute: () => window.open(location.origin, '_blank', 'noopener'),
+                        });
+                        app.commands.addCommand(SIGN_IN, {
+                            label: 'Sign in to Cloudflare',
+                            caption: 'The account that owns this site; needed before it can be published',
+                            execute: () => signIn(ui, { clientId: settings.clientId, accountId: settings.accountId }).then((ok) => {
+                                // Signing in is the answer to "why did my save not publish?", so finish
+                                // what the author was doing rather than making them save again.
+                                if (ok && pendingPageCount())
+                                    schedulePublish();
+                                return ok;
+                            }),
+                        });
+                        app.commands.addCommand(SIGN_OUT, {
+                            label: 'Sign out of Cloudflare',
+                            execute: () => signOut(ui),
+                        });
+                        app.commands.addCommand(PUBLISHER_SETUP, {
+                            label: 'Publisher setup…',
+                            caption: 'Create the OAuth client this site publishes with',
+                            execute: () => openSetup(),
+                        });
+                        app.commands.addCommand(PROMOTE_DRAFT, {
+                            label: 'Promote the draft to live',
+                            caption: 'Make the live site serve the tree the draft already holds; uploads nothing',
+                            isEnabled: () => inflight === null,
+                            execute: () => promoteDraftToLive(ui).catch(() => null),
+                        });
+                        app.commands.addCommand(SITE_SETTINGS, {
+                            label: 'Site publishing settings…',
+                            caption: 'Publishing after save, and the rest of the site settings',
+                            execute: () => {
+                                // The Settings Editor's own command, so the setting lives in a real,
+                                // diffable JSON file instead of somewhere only this extension knows.
+                                void app.commands.execute('settingeditor:open', { query: 'Site publishing' }).catch(() => {
+                                    ui.notify('info', 'Open Settings → Site publishing from the Settings menu.');
+                                });
                             },
                         });
-                        palette?.addItem({ command: PUBLISH_SITE, category: 'Wiki3' });
-                        // Drafting happens on this host; readers get wiki3.ai. Promoting is a pointer
-                        // change, not another publish: the tree is already in the bucket, so this
-                        // renders nothing and uploads nothing.
-                        app.commands.addCommand(PUBLISH_LIVE, {
-                            label: 'Publish this site to wiki3.ai',
-                            caption: 'Make the tree this browser has synced the live site',
-                            isEnabled: () => true,
-                            execute: async () => {
-                                if (!(await isDraftingHost()))
-                                    return showDraftingNotice();
-                                await promoteSiteToLive().catch(() => undefined);
-                            },
-                        });
-                        palette?.addItem({ command: PUBLISH_LIVE, category: 'Wiki3' });
-                        console.log('[wiki3-extension] Git commands and site publish registered');
-                        // A saved notebook becomes a page in this browser's site store. No request,
-                        // no sign-in: the editor is local, and the account is only involved when the
-                        // author chooses to sync.
+                        [
+                            PUBLISH_SITE,
+                            PREVIEW_SITE,
+                            OPEN_SITE,
+                            SIGN_IN,
+                            SIGN_OUT,
+                            PUBLISHER_SETUP,
+                            PROMOTE_DRAFT,
+                            SITE_SETTINGS,
+                        ].forEach((command) => palette?.addItem({ command, category: 'Site' }));
+                        // ---- the Site menu ------------------------------------------------
+                        // Built from `@lumino/widgets`' Menu, which orders items by insertion: the
+                        // `addGroup(items, rank)` helper is a newer lumino than the one a JupyterLite
+                        // app may share, and asking for it is how this extension failed to load once.
+                        if (mainMenu && lumino?.Menu) {
+                            try {
+                                const menu = new lumino.Menu({ commands: app.commands });
+                                menu.id = 'jp-mainmenu-wiki3-site';
+                                menu.title.label = 'Site';
+                                menu.addItem({ command: PUBLISH_SITE });
+                                menu.addItem({ command: PREVIEW_SITE });
+                                menu.addItem({ command: OPEN_SITE });
+                                menu.addItem({ type: 'separator' });
+                                menu.addItem({ command: SIGN_IN });
+                                menu.addItem({ command: SIGN_OUT });
+                                menu.addItem({ type: 'separator' });
+                                menu.addItem({ command: PROMOTE_DRAFT });
+                                menu.addItem({ command: PUBLISHER_SETUP });
+                                menu.addItem({ command: SITE_SETTINGS });
+                                mainMenu.addMenu(menu, { rank: 60 });
+                            }
+                            catch (error) {
+                                console.warn('[wiki3 site] could not add the Site menu', error);
+                            }
+                        }
+                        // ---- saving publishes --------------------------------------------
+                        // A saved notebook is a page in this browser; with publishing on, it is a page
+                        // on the site a moment later. That is the whole interaction: no button to
+                        // remember, and the status bar says what happened.
                         watchNotebookSaves(tracker, {
                             contents: app.serviceManager.contents,
-                            onSync: () => void app.commands.execute(PUBLISH_SITE),
+                            onPending: (count, changed) => {
+                                showPending(count);
+                                if (changed && settings.autoPublish)
+                                    schedulePublish();
+                            },
+                            onError: (message) => ui.notify('warning', message),
                         });
-                        // The site's Publish button lands here with `?wiki3=publish`. A port-forward
-                        // or a link shortener may percent-encode the `=`, so the check is on the
-                        // decoded query and also accepts a bare `?publish`.
+                        // ---- settings ------------------------------------------------------
+                        void readSiteSettings(settingRegistry).then((loaded) => {
+                            settings = loaded;
+                            if (!loaded.clientId && !loaded.accountId)
+                                return;
+                            // A client id in the settings is an expert's override; hand it to the engine
+                            // so the two do not disagree about who is signing in.
+                            void loadEngine()
+                                .then((engine) => engine.saveConfig({
+                                ...(loaded.clientId ? { clientId: loaded.clientId } : {}),
+                                ...(loaded.accountId ? { accountId: loaded.accountId } : {}),
+                            }))
+                                .catch(() => undefined);
+                        });
+                        void watchSiteSettings(settingRegistry, (loaded) => {
+                            settings = loaded;
+                        });
+                        // ---- first paint ---------------------------------------------------
+                        // Pending pages survive a reload, so the status bar says so from the start.
+                        // They are published on the next save rather than at load: a consent popup on
+                        // startup would be the kind of thing that makes people turn a feature off.
+                        void app.restored
+                            .catch(() => undefined)
+                            .then(() => {
+                            const count = pendingPageCount();
+                            if (count)
+                                showPending(count);
+                            else
+                                ui.set({ phase: 'ready', label: 'Site', detail: 'Everything saved here is published' });
+                        });
+                        // The site's Publish button lands here with `?wiki3=publish`. A port-forward or
+                        // a link shortener may percent-encode the `=`, so the check is on the decoded
+                        // query and also accepts a bare `?publish`.
                         const asked = decodeURIComponent(location.search || '');
                         if (/[?&](wiki3=publish|publish(=[^&]*)?)($|&)/.test(asked)) {
-                            // Wait for the drive to be restored. Rendering before it is would publish
-                            // an empty site, and a delay long enough to be safe would be a delay the
-                            // author has to sit through every time.
-                            // Publish means live, so one press does both steps: the sync builds the
-                            // tree, the promotion points the live site at it. The second step costs one
-                            // request, so there is nothing to gain by making the author ask twice.
-                            Promise.resolve(app.restored)
+                            // Wait for the drive to be restored; publishing before it is would publish
+                            // an empty site.
+                            void app.restored
                                 .catch(() => undefined)
-                                .then(async () => {
-                                const synced = await app.commands.execute(PUBLISH_SITE);
-                                if (!synced)
-                                    return;
-                                await app.commands.execute(PUBLISH_LIVE).catch(() => undefined);
-                            });
+                                .then(() => publish());
                         }
                     },
                 };

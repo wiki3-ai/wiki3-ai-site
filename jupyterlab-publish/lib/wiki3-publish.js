@@ -11,7 +11,7 @@
  * must not pin an older engine -- hence the version query.
  */
 const ENGINE_PATH = '/wiki3/engine.js';
-const ENGINE_VERSION = '0.3.1';
+const ENGINE_VERSION = '0.5.0';
 let enginePromise = null;
 export function loadEngine() {
     if (!enginePromise) {

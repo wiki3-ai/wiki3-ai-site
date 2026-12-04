@@ -1,0 +1,50 @@
+{
+  "title": "Site publishing",
+  "description": "How notebooks on this drive become the published site. Everything a publish needs is here: the parts an author tunes, and the parts only an operator or developer should touch.",
+  "jupyter.lab.setting-icon": "ui-components:cloud-upload",
+  "jupyter.lab.setting-icon-label": "Site publishing",
+  "type": "object",
+  "properties": {
+    "autoPublish": {
+      "type": "boolean",
+      "title": "Publish after saving",
+      "description": "Save a notebook and its page is rendered, stored and published, with the state of that shown in the status bar. Turn this off to publish only when you ask (Command Palette: “Publish the site”).",
+      "default": true
+    },
+    "publishDelay": {
+      "type": "number",
+      "title": "Wait for quiet (seconds)",
+      "description": "How long to wait after the last save before publishing, so a run of saves becomes one publish. Fractions are allowed.",
+      "default": 2.5,
+      "minimum": 0,
+      "maximum": 60
+    },
+    "target": {
+      "type": "string",
+      "title": "Which site a publish updates",
+      "description": "“Live” moves the site readers see. “Draft” moves a preview site that is only reachable at the drafting origin, and can be promoted to live with “Promote the draft to live”. This is the one setting that changes where your work goes.",
+      "enum": ["live", "draft"],
+      "enumNames": ["Live site", "Draft (preview only)"],
+      "default": "live"
+    },
+    "clientId": {
+      "type": "string",
+      "title": "Cloudflare OAuth client id",
+      "description": "The public client id the editor signs in with. Leave empty to use the one saved by “Publisher setup”. 32 hex characters; no secret is involved.",
+      "default": ""
+    },
+    "accountId": {
+      "type": "string",
+      "title": "Cloudflare account id",
+      "description": "The account that owns the site. Only needed when signing in with a client that cannot list accounts.",
+      "default": ""
+    },
+    "showDetails": {
+      "type": "boolean",
+      "title": "Show publish details",
+      "description": "Log what a publish uploads, reuses and skips to the browser console, and keep the last result in the status bar tooltip.",
+      "default": false
+    }
+  },
+  "additionalProperties": false
+}

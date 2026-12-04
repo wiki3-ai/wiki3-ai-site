@@ -19,8 +19,7 @@ export interface TreeEntry {
     type: string;
 }
 export type SiteTree = Record<string, TreeEntry>;
-/** The publish engine, loaded once. */
-export declare function loadEngine(): Promise<any>;
+export { loadEngine } from './wiki3-publish';
 export declare function siteStore(): Promise<SiteStore>;
 /**
  * Write rendered files into the store. Every path replaced gets a new hash, so the store
@@ -32,11 +31,17 @@ export declare function treeFor(store: SiteStore, paths: string[]): SiteTree;
 export declare function pendingPaths(): string[];
 export declare function markPending(...paths: string[]): void;
 export declare function clearPending(): void;
-export declare function refreshSyncBadge(onSync: () => void): void;
+/** How many pages are stored here but not on the server yet. */
+export declare function pendingPageCount(): number;
 export interface SaveOptions {
     contents: ContentsLike;
-    /** Put the sync badge back on screen; the caller owns what it does when clicked. */
-    onSync: () => void;
+    /**
+     * Called with the number of unpublished pages. `changed` is false for the call made when
+     * watching starts, which is a state report rather than a save.
+     */
+    onPending: (count: number, changed: boolean) => void;
+    /** Called when a save could not reach the store; nothing else in the app can report it. */
+    onError?: (message: string) => void;
 }
 /**
  * Render one notebook into the store and mark it unsynced. Returns the paths written.

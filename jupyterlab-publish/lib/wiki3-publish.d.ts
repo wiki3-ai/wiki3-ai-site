@@ -59,6 +59,13 @@ export interface Wiki3Result {
     present?: number;
     domainError?: string;
 }
+/**
+ * The engine's surface, as this extension uses it.
+ *
+ * `publishSite` is the part an author drives. The rest is the site's control plane: the
+ * editor signs in with it, and a promotion is one pointer copy. They are documented in
+ * `browser-origin/WIKI3-SITE.md`.
+ */
 interface Engine {
     publishSite(options: {
         files: BundleFile[];
@@ -68,6 +75,27 @@ interface Engine {
         onStatus?: (text: string) => void;
         onLog?: (text: string) => void;
     }): Promise<Wiki3Result>;
+    openStore(options?: {
+        dir?: string;
+    }): Promise<unknown>;
+    loadConfig(): Promise<{
+        clientId?: string;
+        scopes?: string;
+        draftOrigin?: string;
+    }>;
+    saveConfig(patch: Record<string, unknown>): Record<string, unknown>;
+    ensureSession(options?: {
+        clientId?: string;
+        scopes?: string;
+        onStatus?: (text: string) => void;
+    }): Promise<unknown>;
+    forgetToken(): void;
+    promoteDraft(options?: {
+        onStatus?: (text: string) => void;
+        onLog?: (text: string) => void;
+    }): Promise<{
+        cid?: string;
+    }>;
 }
 export declare function loadEngine(): Promise<Engine>;
 /** Publish already-rendered files. See `site-render.ts` for where they come from. */
