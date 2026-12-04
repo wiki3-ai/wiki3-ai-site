@@ -87,14 +87,25 @@ async function cloudflareTicket(base) {
   let token = null;
   try { token = sessionStorage.getItem(CF_TOKEN_SLOT); } catch { return null; }
   if (!token) return null;
+  let res;
   try {
-    const res = await fetch(`${base}/ticket`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
-    if (!res.ok) return null;
-    cachedTicket = await res.json();
-    return cachedTicket.ticket;
-  } catch {
+    res = await fetch(`${base}/ticket`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+  } catch (error) {
+    // Offline, or the relay is down. Signing in again would not fix that, so say so
+    // rather than reporting a missing session.
+    throw new Error(`could not reach the ticket endpoint: ${error.message}`);
+  }
+  if (res.status === 401 || res.status === 403) {
+    // The session token is no longer good. Null means "no usable session", which is
+    // what tells the caller to ask for consent again.
     return null;
   }
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(`the ticket request failed (${res.status}${detail.message ? `: ${detail.message}` : ""})`);
+  }
+  cachedTicket = await res.json();
+  return cachedTicket.ticket;
 }
 
 export function forgetTicket() {
@@ -196,7 +207,7 @@ export async function backup({ store, server = "/blossom", signer, onProgress, l
 
   // Cloudflare login first: it is the identity that works from any browser. The
   // local Nostr key is the fallback when there is no session (a manual backup).
-  const ticket = await cloudflareTicket(base);
+  const ticket = await cloudflareTicket(base).catch(() => null);
   const who = ticket ? { pubkey: null, source: "cloudflare" } : (signer || (await getSigner()));
 
   let locked = null;

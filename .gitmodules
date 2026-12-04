@@ -14,3 +14,7 @@
 	path = ai-sdk-chat-kernel
 	url = https://github.com/wiki3-ai/ai-sdk-chat-kernel.git
 	ignore = dirty
+[submodule "vendor/jupyterlite-html-exporter"]
+	path = vendor/jupyterlite-html-exporter
+	url = https://github.com/wiki3-ai/jupyterlite-html-exporter
+        ignore = dirty

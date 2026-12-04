@@ -26,6 +26,16 @@ export interface Wiki3Options {
   zone?: string;
   clientId?: string;
   accountId?: string;
+  /** `site` updates this site's own content; `worker` deploys a copy into the account. */
+  target?: 'site' | 'worker';
+  /** The site as { path: { sha256, size, type } }, when the bytes are not all in hand. */
+  tree?: Record<string, { sha256: string; size: number; type?: string; alias?: boolean }>;
+  /** Where a blob the server does not have can still be read, by path. */
+  loadFile?: (path: string) => Promise<Uint8Array | null>;
+  /** The browser's own store. A sync uploads from it, so no page is re-rendered. */
+  store?: unknown;
+  /** Origin to send a reader back to for paths the published site does not contain. */
+  fallback?: string;
   onStatus?: (text: string) => void;
   onLog?: (text: string) => void;
 }
@@ -35,10 +45,14 @@ export interface Wiki3Result {
   workerUrl: string;
   workerName: string;
   account: string;
-  mode: 'manifest' | 'inline';
+  /** `site` means this origin's own content moved; nothing was deployed. */
+  mode: 'manifest' | 'inline' | 'site';
+  /** The hash of the tree that is live, for a site publish. */
+  cid?: string;
   files: number;
   blobs: number;
   uploaded: number;
+  present?: number;
   domainError?: string;
 }
 
@@ -70,7 +84,7 @@ export function loadEngine(): Promise<Engine> {
   return enginePromise;
 }
 
-/** Publish already-rendered files. See `notebook-publish.ts` for the notebook case. */
+/** Publish already-rendered files. See `site-render.ts` for where they come from. */
 export async function publishFiles(files: BundleFile[], options: Wiki3Options = {}): Promise<Wiki3Result> {
   const engine = await loadEngine();
   return engine.publishSite({

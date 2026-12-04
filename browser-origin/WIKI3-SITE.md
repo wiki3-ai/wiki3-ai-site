@@ -51,15 +51,20 @@ widens the accepted senders beyond the page's own origin.
 
 ## Generating the HTML
 
-Sätteri was considered and dropped: the npm package is a napi-rs native addon, and the
-browser path (`@bruits/satteri-wasm32-wasi`) needs `SharedArrayBuffer`, so the whole
-JupyterLite page would have to be cross-origin isolated — a deployment-wide change for a
-Markdown parser. It is also pre-1.0.
+There is no HTML in the build. `jupyter lite build` ships an editor and the notebooks that
+editor opens; every page is rendered from the drive, in the browser, by
+`jupyterlab-publish/src/site-render.ts`, and published as blobs. A notebook that has been
+saved *is* a page that is current — there is no second copy to fall out of step — and a
+site created in a browser needs no build at all.
 
-The decision is to render with the renderer we already have: `@jupyterlab/rendermime`,
-the same one that drew the notebook on screen. `jupyterlab-publish/src/notebook-html.ts`
-walks the cells and serialises markdown, stream/error output, MIME bundles and images,
-with one small stylesheet instead of a full JupyterLab theme.
+Rendering goes through `@jupyterlab/rendermime`, the renderer that drew the notebook on
+screen, so a page is what the author saw: markdown, images, tables, ANSI output. HTML
+outputs pass through as they are — a map or a chart is already the markup meant to be
+published — with `loading="lazy"` added so a gallery of remote images cannot hold the
+page's load event open, including inside the escaped `srcdoc` payload folium emits.
+
+`nbconvert` was the old answer and is gone. It cannot run in a browser, so it could only
+ever render what a build saw, which is not what an author editing in a browser has.
 
 ## History: git for the site
 
@@ -104,22 +109,71 @@ The rule the tab already follows, to keep it that way:
 Anything that reads every blob to compute "what changed" defeats this; compare hashes,
 not bytes.
 
+## Only render what changed
+
+A sync renders a page because the notebook changed, not because a sync happened. The facts
+needed to decide that are kept in the site's own store, at `/.wiki3/render.json`, next to
+the pages they describe:
+
+- **the source hash** — sha256 of the notebook's saved JSON, which is the input to the
+  render, so it is the honest question to ask;
+- **the renderer's identity** — the exporter's `RENDERER_VERSION`, folded together with the
+  stylesheet it inlines and with the site's own template and chrome styles. A page is made
+  of all of those, so a new theme or a new template invalidates every page even when no
+  notebook moved.
+
+Three things are skipped, cheapest first:
+
+1. **The read** — the drive's own `last_modified` and `size` match the record, so the
+   notebook is not even fetched.
+2. **The render** — the source hash matches and the page is still in the store, so the
+   stored page is kept and only its metadata is refreshed.
+3. **The index** — each directory index records a signature of what it lists (names,
+   titles, subfolders, renderer). Unchanged signature, unchanged index.
+
+What is left is one tree of hashes and one pointer update, and the engine already asks the
+server which blobs it is missing rather than uploading the site. Measured on this repo's 21
+notebooks: a first sync renders 21 and a second sync with nothing edited renders 0.
+
+The records are per browser, like the pages. Clearing site data (JupyterLite's `?reset`
+does) is a clean slate: everything is rendered again on the next sync, which is also the
+safest failure mode.
+
+## The site is HTML; JavaScript is only for enhancement
+
+What a reader downloads is a finished document: cells, outputs, syntax-highlighted code
+and typeset maths are all in the file, and the stylesheet is inline. A published page
+contains **no `<script>` at all** — verified on `files/map.ipynb`: 540 KB, 11 highlighted
+code blocks, 2 typeset equations, 0 scripts. The one script a site *may* load is
+`static/wiki_behavior.js`, which turns the `publish` button in the navigation into a link
+into the lab. Remove it and every page still reads correctly.
+
+This is why rendering happens at save/sync time rather than in the reader's browser: the
+renderer (Shiki, MathJax, minijinja) is an authoring tool, and it is loaded only by the
+lab, never by a page. It sits at
+`extensions/@wiki3-ai/jupyterlab-publish/render/renderer.js` and is fetched on demand, so
+an author who never saves a notebook never downloads it.
+
+Consequently there is **one renderer**, not two: the site builder does not reimplement
+cells, it asks the exporter to render the notebook and hands it a template that adds the
+site's navigation. A downloaded page and a published page are the same markup, and cannot
+drift.
+
 ## Phases
 
-1. **Export the open notebook to HTML** in the extension, and post it to the control
-   page via `wiki3-mount`. Verify by publishing that page.
-   *Implemented* in `jupyterlab-publish/src/notebook-html.ts` (cells → HTML through the
-   panel's rendermime, one small stylesheet, source `.ipynb` alongside) and
-   `notebook-publish.ts` / `wiki3-host.ts` (open the page, wait for `wiki3-ready`, post).
-   Command: **Publish notebook to wiki3 (browser)**. Needs a run inside a real
-   JupyterLite build to confirm the rendermime walk against live widgets.
-2. **Export the whole notebook directory** (or a chosen subset) into a site: index page,
-   one HTML page per notebook, assets from the files it references.
-3. **Publish from wiki3.ai itself**: its own OAuth client + redirect (`wiki3.ai`), so the
-   button does not need the control page.
-4. **git layer**: isomorphic-git working tree over the blob store (done locally),
+1. **Render the site from the drive, in the browser.** One page per notebook, an index
+   per directory, sources alongside. *Done*: `site-render.ts` + `site-publish.ts`. The
+   site's Publish button opens the editor with `?wiki3=publish`, which runs the
+   `wiki3:site:publish` command; the same command is in the palette so a site with no
+   pages yet can still be published. Preview renders and shows the pages without
+   publishing anything, so a publish that cannot finish still leaves something to read.
+2. **Publish from wiki3.ai itself**: its own OAuth client + redirect (`wiki3.ai`), so the
+   button does not need the control page. Permission is `SITE_PUBLISHERS` on the worker,
+   checked against the Cloudflare identity the ticket carries: only the account that owns
+   the site may change what it serves. *Done*, via `PUT /site/current`.
+3. **git layer**: isomorphic-git working tree over the blob store (done locally),
    ngit/GRASP push, so a site has history and can be edited from two browsers.
-5. **Lazy clone**: fetch only blobs absent from the local index. *Done at the repo level*
+4. **Lazy clone**: fetch only blobs absent from the local index. *Done at the repo level*
    (`pullRepo`); the same comparison should drive restoring a site's pages.
 
 ## Domains

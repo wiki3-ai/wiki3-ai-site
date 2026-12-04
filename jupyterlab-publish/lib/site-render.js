@@ -1,0 +1,320 @@
+/**
+ * Build the site from the browser's drive, in the browser.
+ *
+ * The drive is the source of truth: the notebooks a reader sees, the notebooks the author
+ * edits, and the notebooks that get published are the same files. That is the point of
+ * doing this here rather than in the build -- a save is enough for the page to be current,
+ * and there is no second copy to fall out of step with.
+ *
+ * Pages come from the HTML exporter: the same renderer that writes a downloaded page
+ * writes a published one, differing only in the template it is handed. Anything else
+ * would be a second definition of what a notebook looks like.
+ */
+import { SITE_STYLE, SITE_TEMPLATE, asPreview, escapeHtml, indexDocument, navHtml, } from './site-chrome';
+import { sha256Hex } from './site-cache';
+import { loadRenderer } from './renderer';
+// ---- paths -----------------------------------------------------------------
+// The drive's paths are the site's paths. A notebook at `map.ipynb` is the page at
+// `/wiki/map.html`, and its source is downloadable from `/files/map.ipynb`.
+const encodePath = (path) => path.split('/').map(encodeURIComponent).join('/');
+const pagePathOf = (notebook) => `/wiki/${notebook.replace(/\.ipynb$/i, '.html')}`;
+const sourcePathOf = (notebook) => `/files/${notebook}`;
+const indexPathOf = (dir) => (dir ? `/wiki/${dir}/index.html` : '/wiki/index.html');
+const dirOf = (path) => {
+    const slash = path.lastIndexOf('/');
+    return slash < 0 ? '' : path.slice(0, slash);
+};
+const stemOf = (path) => (path.split('/').pop() || path).replace(/\.ipynb$/i, '');
+const joinText = (value) => Array.isArray(value) ? value.join('') : value === undefined || value === null ? '' : String(value);
+/**
+ * The settings and template the site hands the exporter.
+ *
+ * The template extends the exporter's document, so the cells, the stylesheet and
+ * everything else about how a notebook looks stay the exporter's.
+ */
+function siteSettings() {
+    return { template: 'wiki3-site', templates: [{ name: 'wiki3-site', source: SITE_TEMPLATE }] };
+}
+async function findNotebooks(contents, path, found) {
+    let listing;
+    try {
+        listing = await contents.get(path, { content: true });
+    }
+    catch {
+        // A directory that cannot be read is one the site cannot show. Skipping it beats
+        // failing the whole publish for a folder that is not there.
+        return;
+    }
+    const entries = Array.isArray(listing?.content) ? listing.content : [];
+    for (const entry of entries) {
+        if (!entry?.name || entry.name.startsWith('.'))
+            continue;
+        if (entry.type === 'directory') {
+            await findNotebooks(contents, entry.path, found);
+            continue;
+        }
+        if (/\.ipynb$/i.test(entry.name))
+            found.push(entry);
+    }
+}
+function titleOf(cells, path) {
+    for (const cell of cells) {
+        if (cell?.cell_type !== 'markdown')
+            continue;
+        for (const line of joinText(cell.source).split('\n')) {
+            const trimmed = line.trim();
+            if (trimmed.startsWith('#'))
+                return trimmed.replace(/^#+\s*/, '').trim();
+        }
+    }
+    // No heading to go on: make the filename presentable rather than show it raw.
+    return stemOf(path).replace(/[-_]/g, ' ').replace(/\b\w/g, (character) => character.toUpperCase());
+}
+/** Breadcrumbs from the wiki root down to the directory a page is in. */
+function breadcrumbsFor(dir) {
+    if (!dir)
+        return [];
+    const parts = dir.split('/');
+    return parts.map((name, index) => ({
+        name,
+        href: indexPathOf(parts.slice(0, index + 1).join('/')),
+    }));
+}
+/** The page an exporter-rendered notebook becomes, published at its own path. */
+function pageFor(notebook) {
+    return { path: pagePathOf(notebook.path), title: notebook.title, html: notebook.html };
+}
+/** What a notebook page's navigation offers beyond the breadcrumbs. */
+function actionsFor(path) {
+    return [
+        { label: 'edit', href: `/notebooks/index.html?path=${encodePath(path)}` },
+        { label: 'lab', href: `/lab/index.html?path=${encodePath(path)}` },
+        { label: 'down', href: sourcePathOf(path), download: true },
+    ];
+}
+function rowFor(notebook) {
+    const href = notebook.path
+        .slice(notebook.dir ? notebook.dir.length + 1 : 0)
+        .replace(/\.ipynb$/i, '.html');
+    const actions = [
+        `<a class="wiki-action-button" href="/notebooks/index.html?path=${encodePath(notebook.path)}"` +
+            ` target="_blank" rel="noopener noreferrer" aria-label="Edit" title="Edit">edit</a>`,
+        `<a class="wiki-action-button" href="/lab/index.html?path=${encodePath(notebook.path)}"` +
+            ` target="_blank" rel="noopener noreferrer" aria-label="Open in JupyterLab" title="Open in JupyterLab">lab</a>`,
+        `<a class="wiki-action-button" href="${sourcePathOf(notebook.path)}"` +
+            ` download aria-label="Download" title="Download">down</a>`,
+    ].join('');
+    return (`<li class="wiki-row" role="listitem">` +
+        `<div class="wiki-actions" role="group" aria-label="Actions">${actions}</div>` +
+        `<span class="wiki-name"><a href="${encodePath(href)}" title="${escapeHtml(notebook.title)}">` +
+        `${escapeHtml(stemOf(notebook.path))}</a></span>` +
+        `</li>`);
+}
+/** The index for one directory: the notebooks in it, then the folders below it. */
+function indexFor(dir, notebooks, pageStyle) {
+    const here = notebooks.filter((notebook) => notebook.dir === dir);
+    const below = notebooks.filter((notebook) => notebook.dir.startsWith(dir ? `${dir}/` : '') && notebook.dir !== dir);
+    const folders = [...new Set(below.map((notebook) => notebook.dir.slice(dir ? dir.length + 1 : 0).split('/')[0]))];
+    const rows = here
+        .slice()
+        .sort((a, b) => stemOf(a.path).localeCompare(stemOf(b.path)))
+        .map(rowFor)
+        .join('\n');
+    const folderRows = folders
+        .sort()
+        .map((name) => {
+        const href = `./${encodePath(name)}/index.html`;
+        return (`<li class="wiki-row" role="listitem"><span class="wiki-name">` +
+            `<a href="${href}">${escapeHtml(name)}/</a></span></li>`);
+    })
+        .join('\n');
+    const empty = rows || folderRows ? '' : '<p>No notebooks here yet.</p>';
+    const body = (rows ? `<section class="wiki-files"><ul class="wiki-list" role="list">\n${rows}\n</ul></section>` : '') +
+        (folderRows ? `<section class="wiki-folders"><ul class="wiki-list" role="list">\n${folderRows}\n</ul></section>` : '') +
+        empty;
+    const title = dir ? dir.split('/').pop() || 'Wiki' : 'Wiki';
+    const nav = navHtml({
+        crumbs: breadcrumbsFor(dirOf(dir)),
+        actions: [
+            { label: 'files', href: '/tree/index.html' },
+            { label: 'lab', href: '/lab/index.html' },
+        ],
+        publishPath: indexPathOf(dir),
+    });
+    const html = indexDocument({
+        title,
+        style: pageStyle,
+        nav,
+        body: `<h1 class="wiki-intro">${escapeHtml(title)}</h1>\n${body}`,
+    });
+    return { path: indexPathOf(dir), title, html };
+}
+/**
+ * Everything the site is made of, built from the drive.
+ *
+ * The notebook sources travel with their pages so a published copy is not a dead end:
+ * the download link on a page hands back the file the page was rendered from, not the
+ * copy that happened to be in the build.
+ */
+export async function renderSite(options) {
+    const { contents, onStatus = () => undefined } = options;
+    const renderer = await loadRenderer();
+    const pageStyle = renderer.PAGE_STYLE;
+    const shared = options.cache ?? null;
+    const read = shared?.read;
+    /** A record is usable only if the same renderer produced the page it describes. */
+    const usable = (record) => shared && record && record.renderedWith === shared.renderer ? record : null;
+    onStatus('Reading the notebook drive…');
+    const listed = [];
+    if (options.paths?.length) {
+        listed.push(...options.paths.map((path) => ({ name: path, path, type: 'notebook' })));
+    }
+    else {
+        await findNotebooks(contents, '', listed);
+    }
+    listed.sort((a, b) => a.path.localeCompare(b.path));
+    const files = [];
+    const paths = [];
+    const pages = [];
+    const records = {};
+    const entries = [];
+    let rendered = 0;
+    let reused = 0;
+    for (const [index, entry] of listed.entries()) {
+        const path = entry.path;
+        const known = usable(shared?.records[path]);
+        // Fast path: the drive says the file has not moved, so it is not even read. A page and
+        // its source have to still be in the store -- a cleared store invalidates the record.
+        if (known && read && entry.last_modified && known.modified === entry.last_modified && known.size === entry.size) {
+            const page = await read(pagePathOf(path));
+            const source = await read(sourcePathOf(path));
+            if (page && source) {
+                reused += 1;
+                entries.push({ path, dir: known.dir, title: known.title });
+                paths.push(pagePathOf(path), sourcePathOf(path));
+                pages.push({ path: pagePathOf(path), title: known.title });
+                records[path] = known;
+                continue;
+            }
+        }
+        onStatus(`Reading ${path} (${index + 1}/${listed.length})…`);
+        const model = await contents.get(path, { content: true, format: 'json' });
+        const content = model?.content;
+        if (!content || !Array.isArray(content.cells)) {
+            throw new Error(`${path} did not come back as a notebook, so it cannot be rendered.`);
+        }
+        // The saved JSON is the input to the render, so its hash is what decides whether the
+        // page can be kept. `last_modified` is a hint; this is the answer.
+        const sourceHash = await sha256Hex(JSON.stringify(content));
+        if (known && read && known.sourceHash === sourceHash) {
+            const page = await read(pagePathOf(path));
+            if (page) {
+                reused += 1;
+                entries.push({ path, dir: known.dir, title: known.title });
+                paths.push(pagePathOf(path), sourcePathOf(path));
+                pages.push({ path: pagePathOf(path), title: known.title });
+                records[path] = {
+                    ...known,
+                    modified: entry.last_modified ?? known.modified,
+                    size: entry.size ?? known.size,
+                };
+                continue;
+            }
+        }
+        onStatus(`Rendering ${path} (${index + 1}/${listed.length})…`);
+        const dir = dirOf(path);
+        const title = titleOf(content.cells, path);
+        // Rendering is a function of the saved JSON: this reads cells and outputs, and there
+        // is no kernel, session or model in this path to execute anything with. The document
+        // comes from the exporter, with a template that adds the site's own navigation.
+        const html = await renderer.renderNotebook(content, siteSettings(), {
+            page_title: title,
+            nav_html: navHtml({ crumbs: breadcrumbsFor(dir), actions: actionsFor(path), publishPath: pagePathOf(path) }),
+            site_style: SITE_STYLE,
+        });
+        const notebook = {
+            path,
+            dir,
+            title,
+            html,
+            json: JSON.stringify(content, null, 2),
+        };
+        const page = pageFor(notebook);
+        files.push({ path: page.path, text: page.html, type: 'text/html; charset=utf-8' }, { path: sourcePathOf(path), text: notebook.json, type: 'application/json' });
+        pages.push(page);
+        entries.push({ path, dir: notebook.dir, title: notebook.title });
+        paths.push(page.path, sourcePathOf(path));
+        records[path] = {
+            sourceHash,
+            title: notebook.title,
+            dir: notebook.dir,
+            renderedWith: shared?.renderer ?? '',
+            modified: entry.last_modified,
+            size: entry.size,
+        };
+        rendered += 1;
+    }
+    const indexRecords = {};
+    if (options.indexes !== false) {
+        // One index per directory that has something in it, plus the root.
+        const dirs = new Set(['']);
+        for (const entry of entries) {
+            let dir = entry.dir;
+            while (dir) {
+                dirs.add(dir);
+                dir = dirOf(dir);
+            }
+        }
+        for (const dir of [...dirs].sort()) {
+            const signature = await sha256Hex(JSON.stringify({
+                // Everything an index shows: the notebooks in this directory, by name and title,
+                // and the folders below it. The renderer is part of it because the chrome is.
+                here: entries
+                    .filter((entry) => entry.dir === dir)
+                    .map((entry) => [stemOf(entry.path), entry.title])
+                    .sort(),
+                below: [
+                    ...new Set(entries
+                        .filter((entry) => entry.dir !== dir && entry.dir.startsWith(dir ? `${dir}/` : ''))
+                        .map((entry) => entry.dir.slice(dir ? dir.length + 1 : 0).split('/')[0])),
+                ].sort(),
+                renderer: shared?.renderer ?? '',
+            }));
+            const known = shared?.indexes?.[dir];
+            if (shared && read && known?.signature === signature) {
+                const stored = await read(indexPathOf(dir));
+                if (stored) {
+                    paths.push(indexPathOf(dir));
+                    pages.push({ path: indexPathOf(dir), title: dir ? dir.split('/').pop() || 'Wiki' : 'Wiki' });
+                    indexRecords[dir] = { signature };
+                    continue;
+                }
+            }
+            const page = indexFor(dir, entries, pageStyle);
+            files.push({ path: page.path, text: page.html, type: 'text/html; charset=utf-8' });
+            pages.push(page);
+            paths.push(page.path);
+            indexRecords[dir] = { signature };
+        }
+    }
+    onStatus(rendered === 0
+        ? `Nothing changed — ${entries.length} notebook(s) already rendered.`
+        : `${rendered} of ${entries.length} notebook(s) rendered, ${reused} already current.`);
+    console.log(`[wiki3 render] ${rendered} rendered, ${reused} reused, ${entries.length} notebook(s)` +
+        `, renderer=${(shared?.renderer ?? 'none').slice(0, 8)}`);
+    return { files, paths, pages, notebooks: entries.length, rendered, records, indexes: indexRecords };
+}
+/** The HTML for a preview of one page: the same page, minus what a blob URL cannot load. */
+export function pageHtml(site, path) {
+    const withHtml = site.pages.filter((page) => page.html);
+    const wanted = (path && withHtml.find((page) => page.path === path)) ||
+        withHtml.find((page) => page.path === '/wiki/index.html') ||
+        withHtml[0];
+    return wanted?.html ?? null;
+}
+/** The same, already stripped for a `blob:`/`srcdoc` preview. */
+export function previewOf(site, path) {
+    const html = pageHtml(site, path);
+    return html ? asPreview(html) : null;
+}
+//# sourceMappingURL=site-render.js.map

@@ -120,6 +120,12 @@ export async function serveContent(req, env, url) {
   // links resolve correctly, which is why the front page must not be served from `/`.
   if (pathname === "/" || pathname === "/index.html") return null;
 
+  // The app's own files are not site content. An older publish may name `/static/...`,
+  // and answering that from the bucket instead of from the assets a deploy just shipped
+  // is how a browser ends up running a stale script: the deploy looks successful and the
+  // page keeps behaving like the previous version.
+  if (pathname.startsWith("/static/") || pathname.startsWith("/extensions/")) return null;
+
   const hit = pick(tree, pathname);
   if (!hit) return null;
 

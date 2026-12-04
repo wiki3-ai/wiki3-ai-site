@@ -1,0 +1,1 @@
+"use strict";(self.rspackChunkjupyterlite_html_exporter=self.rspackChunkjupyterlite_html_exporter||[]).push([[342],{66213(t,e,n){var r=n(61161);function i(t,e,n,i){let u,l,o;"function"==typeof e&&"function"!=typeof n?(l=void 0,o=e,u=n):(l=e,o=n,u=i),(0,r.V)(t,l,function(t,e){let n=e[e.length-1],r=n?n.children.indexOf(t):void 0;return o(t,r,n)},u)}n.d(e,{YR:()=>i})}}]);

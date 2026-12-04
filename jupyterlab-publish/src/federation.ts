@@ -1,13 +1,19 @@
 /**
  * Module Federation wrapper for the wiki3 JupyterLite extension.
  *
- * What is left here is deliberately small: the commands this extension adds to the
- * Jupyter UX. Version control for the files you edit belongs there; publishing a site
- * does not, so it lives on the site and this bundle has no publish button, no repo
- * picker and no GitHub token handling.
+ * Two jobs, both about files on this drive. Version control for the file you are looking
+ * at (commit, revert, history) so edits are recoverable. And publishing the site: the
+ * pages are rendered here, from these notebooks, through this app's renderers, and made
+ * live by the account that owns the site. The site's own Publish button hands off to that
+ * command -- there is no notebook toolbar button, because a page is not a notebook.
  */
 
 import { registerGitCommands } from './git-commands';
+import { publishSiteFromDrive } from './site-publish';
+import { watchNotebookSaves } from './save-publish';
+
+/** The command the site's Publish button runs, and the palette offers. */
+export const PUBLISH_SITE = 'wiki3:site:publish';
 
 // Type-safe window access
 const win = window as any;
@@ -69,17 +75,70 @@ const container = {
         const { INotebookTracker } = notebookModule;
         const ICommandPalette = apputils?.ICommandPalette;
 
+        // Named rather than positional: `activate` receives injections in the order of
+        // `requires`, and one more optional service should not reshuffle the arguments.
+        const optional: Array<[string, any]> = [];
+        if (ICommandPalette) optional.push(['palette', ICommandPalette]);
+
         const plugin: any = {
           id: '@wiki3-ai/jupyterlab-publish:plugin',
-          description: 'Git commands for the files in this notebook drive',
+          description: 'Version control for the drive, and publishing the site from it',
           autoStart: true,
-          requires: ICommandPalette ? [INotebookTracker, ICommandPalette] : [INotebookTracker],
-          activate: (app: any, tracker: any, palette?: any) => {
+          requires: [INotebookTracker, ...optional.map(([, token]) => token)],
+          activate: (app: any, tracker: any, ...given: any[]) => {
+            const service: Record<string, any> = {};
+            optional.forEach(([name], index) => {
+              service[name] = given[index];
+            });
+            const palette = service.palette;
             console.log('[wiki3-extension] Extension activated');
+
+            // HTML export is `jupyterlite-html-exporter`'s job (MathJax, Shiki, minijinja
+            // templates), registered by that extension into JupyterLite's export registry.
+            // Registering a second `HTML` here would silently shadow it: the registry is a
+            // Map keyed by the format name, so the last plugin to activate wins.
+
             // Commit, revert and history for the open file. File commands, so they are
             // on the file (context menu) and in the palette, not on a toolbar.
             registerGitCommands(app, tracker, palette);
-            console.log('[wiki3-extension] Git commands registered');
+
+            // The site: render every notebook on this drive, in this browser, and make
+            // that tree live. Runs from the site's Publish button (which opens this app
+            // with `?wiki3=publish`) and from the palette for a site that has none yet.
+            app.commands.addCommand(PUBLISH_SITE, {
+              label: 'Sync this site to Cloudflare',
+              caption: 'Upload the pages this browser holds, and make that tree live',
+              isEnabled: () => true,
+              execute: async () => {
+                await publishSiteFromDrive({
+                  contents: app.serviceManager.contents,
+                  onSync: () => void app.commands.execute(PUBLISH_SITE),
+                }).catch(() => undefined);
+              },
+            });
+            palette?.addItem({ command: PUBLISH_SITE, category: 'Wiki3' });
+            console.log('[wiki3-extension] Git commands and site publish registered');
+
+            // A saved notebook becomes a page in this browser's site store. No request,
+            // no sign-in: the editor is local, and the account is only involved when the
+            // author chooses to sync.
+            watchNotebookSaves(tracker, {
+              contents: app.serviceManager.contents,
+              onSync: () => void app.commands.execute(PUBLISH_SITE),
+            });
+
+            // The site's Publish button lands here with `?wiki3=publish`. A port-forward
+            // or a link shortener may percent-encode the `=`, so the check is on the
+            // decoded query and also accepts a bare `?publish`.
+            const asked = decodeURIComponent(location.search || '');
+            if (/[?&](wiki3=publish|publish(=[^&]*)?)($|&)/.test(asked)) {
+              // Wait for the drive to be restored. Rendering before it is would publish
+              // an empty site, and a delay long enough to be safe would be a delay the
+              // author has to sit through every time.
+              Promise.resolve(app.restored)
+                .catch(() => undefined)
+                .then(() => app.commands.execute(PUBLISH_SITE));
+            }
           },
         };
 

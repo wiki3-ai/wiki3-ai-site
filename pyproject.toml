@@ -11,12 +11,17 @@ dependencies = [
     "jupyterlite>=0.8.7,<0.9",
     "jupyterlite-core>=0.8.7,<0.9",
     "jupyterlite-pyodide-kernel>=0.8.7,<0.9",
+    # The HTML renderer: JupyterLite's export registry, plus MathJax, Shiki and a
+    # minijinja template. It is the site's only renderer, so it comes from the fork in
+    # vendor/jupyterlite-html-exporter -- installed with
+    # `pip install -e ./vendor/jupyterlite-html-exporter` -- rather than from PyPI, where
+    # the published release would shadow this one during a build.
+    # "jupyterlite-html-exporter",
     "jupyter-server>=2.21.1",
     "matplotlib>=3.11.2",
     "notebook>=7.6.5,<8",
     "numpy>=2.5.5",
     "pandas>=3.1.2",
-    "panel>=1.11.1",
     "tornado>=6.6.1",
     "watchfiles>=1.3.0",
 ]

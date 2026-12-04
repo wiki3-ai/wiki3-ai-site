@@ -9,8 +9,8 @@
 // Everything it talks to is on this origin: `/blossom` for blobs and `/host/api/*` for
 // the Cloudflare relay, because api.cloudflare.com sends no CORS headers.
 
-import { memoryStore } from "./blobs.js";
-import { backup, sessionTicket } from "./blossom.js";
+import { memoryStore, openStore } from "./blobs.js";
+import { backup, forgetTicket, sessionTicket } from "./blossom.js";
 import { buildManifest, manifestTree, readerSource } from "./manifest.js";
 
 const AUTH_URL = "https://dash.cloudflare.com/oauth2/auth";
@@ -223,10 +223,24 @@ export function authorize({ clientId, scopes = DEFAULT_SCOPES, onStatus = () => 
   });
 }
 
-/** The current session token, authorizing if there is none. */
+/**
+ * The current session token, authorizing when there is none that still works.
+ *
+ * A token in `sessionStorage` is not a live session: Cloudflare's access tokens expire,
+ * and a token minted in one tab is not there in the next. So it is proved with the
+ * cheapest call that exercises it -- minting a ticket -- and if that is refused the
+ * token is dropped and consent is asked for again. Without this a second sync in a
+ * browser that still held yesterday's token failed before it had a chance to sign in.
+ */
 export async function ensureSession({ clientId, scopes, onStatus } = {}) {
   const existing = readToken();
-  if (existing) return existing;
+  if (existing) {
+    // Null means the server refused the token; a thrown error means we could not ask.
+    const ticket = await sessionTicket();
+    if (ticket) return existing;
+    writeToken(null);
+    forgetTicket();
+  }
   return authorize({ clientId, scopes, onStatus });
 }
 
@@ -757,3 +771,8 @@ export async function publishFromStore({ store, paths, options = {}, onStatus, o
   if (!files.length) throw new Error("Those files are not in the store, so there is nothing to publish.");
   return publishSite({ files, options, onStatus, onLog });
 }
+
+// The site's own store, for callers that write pages into it as they are rendered and
+// publish from it later. One store per browser, so "what the site is" survives a reload
+// without asking anyone -- and publishing is then an upload of what is already there.
+export { openStore };

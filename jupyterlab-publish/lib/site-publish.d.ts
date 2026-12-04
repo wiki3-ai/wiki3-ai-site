@@ -1,0 +1,33 @@
+/**
+ * Sync the site this browser holds to the account that owns it.
+ *
+ * By the time this runs the work is already done: the pages were rendered and stored when
+ * notebooks were saved. Syncing reads that store and uploads it, then moves one pointer.
+ * Nothing is rendered here that a save would have rendered differently, which is what
+ * makes "the site" a thing that exists in the browser rather than in a deploy.
+ *
+ * This is the only step that needs Cloudflare, and it is the only step that can ask.
+ */
+import { ContentsLike, RenderedSite } from './site-render';
+import { Wiki3Result } from './wiki3-publish';
+export interface PublishSiteOptions {
+    contents: ContentsLike;
+    /** Render and store, but do not touch Cloudflare. */
+    previewOnly?: boolean;
+    /** Re-draw the "not synced" badge; the caller owns what clicking it does. */
+    onSync?: () => void;
+}
+export interface PublishSiteOutcome {
+    site: RenderedSite;
+    result?: Wiki3Result;
+}
+/**
+ * Bring the browser's copy of the site up to date, then send it to the site's account.
+ *
+ * The upload sends bytes that were already in the store -- `files: []` is not a trick, it
+ * is the statement that nothing here needs to render first. If a page had not been saved,
+ * the sync would publish the page from its last save, which is the honest behaviour: the
+ * site is what the editor made, not what this dialog guessed.
+ */
+export declare function publishSiteFromDrive(options: PublishSiteOptions): Promise<PublishSiteOutcome>;
+//# sourceMappingURL=site-publish.d.ts.map

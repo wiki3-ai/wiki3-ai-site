@@ -24,7 +24,7 @@ export function loadEngine() {
     }
     return enginePromise;
 }
-/** Publish already-rendered files. See `notebook-publish.ts` for the notebook case. */
+/** Publish already-rendered files. See `site-render.ts` for where they come from. */
 export async function publishFiles(files, options = {}) {
     const engine = await loadEngine();
     return engine.publishSite({

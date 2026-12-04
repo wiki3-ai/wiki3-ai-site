@@ -36,12 +36,6 @@
       },
       {
         "extension": "./extension",
-        "load": "static/remoteEntry.b4a1f7d763389f060524.js",
-        "name": "@pyviz/jupyterlab_pyviz",
-        "style": "./style"
-      },
-      {
-        "extension": "./extension",
         "load": "index.js",
         "name": "@wiki3-ai/ai-sdk-chat-kernel"
       },
@@ -80,6 +74,12 @@
         "extension": "./extension",
         "load": "static/remoteEntry.5cbb9d2323598fbda535.js",
         "name": "jupyterlab_pygments",
+        "style": "./style"
+      },
+      {
+        "extension": "./extension",
+        "load": "static/remoteEntry.92e7e08f522fd6df.js",
+        "name": "jupyterlite-html-exporter",
         "style": "./style"
       }
     ],

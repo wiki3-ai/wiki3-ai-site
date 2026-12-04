@@ -19,6 +19,7 @@ GitHub Pages. Custom kernels and extensions add in-browser AI chat and the wiki-
 | `built-in-ai-chat-kernel/`, `webllm-chat-kernel/` | Git submodules — other chat kernels |
 | `built-in-ai-webllm-kernel/` | Git submodule — not part of the published site |
 | `cell-run-button/`, `jupyterlab-publish/` | First-party JupyterLab extensions built into the site |
+| `browser-origin/` | Worker + Durable Object that serves a site live from an open tab (experimental; deployed separately from Pages) |
 | `.github/workflows/static.yml` | GitHub Pages deployment (publishes `docs/` from the `gh-pages` branch) |
 
 ## Prerequisites
@@ -37,6 +38,17 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
+The HTML renderer is the fork in `vendor/jupyterlite-html-exporter`, and it is the site's *only*
+renderer: a downloaded page and a published page come from the same code. It is not on PyPI, so
+install it from the submodule — and keep it installed from there, because a release from PyPI
+would shadow this one and pages would start being built by a different renderer:
+
+```bash
+pip install -e ./vendor/jupyterlite-html-exporter
+```
+
+Its dependencies are installed with `pnpm install`; `corepack enable` provides `pnpm`.
+
 1. **Rebuild extension bundles when a submodule or extension changes.** `labextension/` is not
    committed, and `hatch-jupyter-builder` is configured with `skip-if-exists`, so a leftover
    `labextension/` directory is packaged *silently* instead of being rebuilt. Delete it first:
@@ -48,13 +60,17 @@ pip install -e ".[dev]"
    done
    ```
 
+   `jupyterlab-publish`'s `build:prod` also compiles the renderer into
+   `labextension/render/` (`renderer.js` plus the minijinja `.wasm`), which is how the site gets
+   the exporter's code without a second implementation.
+
 2. **Reinstall the local packages** so `jupyter lite build` picks up the fresh bundles (it reads
    labextensions/kernelspecs from the installed packages, not from the source folders):
 
    ```bash
    pip install --force-reinstall --no-deps \
        ./ai-sdk-chat-kernel ./built-in-ai-chat-kernel ./webllm-chat-kernel \
-       ./cell-run-button ./jupyterlab-publish .
+       ./cell-run-button ./jupyterlab-publish ./vendor/jupyterlite-html-exporter .
    ```
 
 3. **Build the site** (the `doit` database caches stale state, so remove it):
@@ -94,6 +110,22 @@ git push --force origin main:gh-pages
 
 `gh-pages` may also hold generated files that are not in `main` (e.g. exported PDFs under `files/`);
 force-pushing `main` replaces the branch contents, so re-add those if they are still needed.
+
+## Instant publish (`browser-origin/`, experimental)
+
+`browser-origin/` is a separate Cloudflare Worker that makes an open tab the web server
+for a public URL — no commit, no Actions build, no GitHub account:
+
+```bash
+cd browser-origin && npx wrangler deploy
+# then open https://<worker-host>/host/ (the tab), share https://<worker-host>/ (public)
+```
+
+It is **not** part of the Pages build (which regenerates `docs/` wholesale) and it deploys
+to whichever Cloudflare account runs the command. It is the transport for a future
+**Publish** button in `jupyterlab-publish`; `browser-origin/README.md` documents the request
+flow, the Durable Object layout, and the open questions (tunnel identity,
+Service-Worker-backed file serving, WebSocket authentication) that need answers first.
 
 ## Client caching after a release (expect ~4 hours)
 

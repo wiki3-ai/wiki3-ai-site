@@ -1,0 +1,215 @@
+{
+    "object": "list",
+    "data": [
+        {
+            "id": "mlx-community/Qwen3.8-27B-8bit",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "context_length": 262144,
+            "native_context_length": 262144,
+            "max_context_length": 262144,
+            "context_length_enforced": false,
+            "loaded": true
+        },
+        {
+            "id": "lee-loo/MiniCPM5-2B-MLX-bf16",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "display_name": "MiniCPM5-2B-MLX-bf16"
+        },
+        {
+            "id": "unsloth/Qwen3.5-9B-MTP-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "BF16",
+            "display_name": "Qwen3.5-9B-MTP-GGUF"
+        },
+        {
+            "id": "unsloth/Qwen3.5-35B-A3B-MTP-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q4_K_XL",
+            "display_name": "Qwen3.5-35B-A3B-MTP-GGUF"
+        },
+        {
+            "id": "unsloth/gemma-4-E4B-it-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q4_K_XL",
+            "display_name": "gemma-4-E4B-it-GGUF"
+        },
+        {
+            "id": "unsloth/Qwen3.8-27B-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q8_K_XL",
+            "display_name": "Qwen3.8-27B-GGUF"
+        },
+        {
+            "id": "Youssofal/Qwen3.8-27B-MTPLX-Optimized-Quality",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "display_name": "Qwen3.8-27B-MTPLX-Optimized-Quality"
+        },
+        {
+            "id": "unsloth/NVIDIA-Nemotron-3-Super-120B-A12B-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q4_K_XL",
+            "display_name": "NVIDIA-Nemotron-3-Super-120B-A12B-GGUF"
+        },
+        {
+            "id": "unsloth/Qwen3.5-27B-MTP-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q8_K_XL",
+            "display_name": "Qwen3.5-27B-MTP-GGUF"
+        },
+        {
+            "id": "unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q8_K_XL",
+            "display_name": "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF"
+        },
+        {
+            "id": "unsloth/Ornith-1.0-35B-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q8_K_XL",
+            "display_name": "Ornith-1.0-35B-GGUF"
+        },
+        {
+            "id": "unsloth/Muse-Glimmer-30B-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q8_K_XL",
+            "display_name": "Muse-Glimmer-30B-GGUF"
+        },
+        {
+            "id": "unsloth/DeepSeek-V4-Flash-0731-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q8_K_XL",
+            "display_name": "DeepSeek-V4-Flash-0731-GGUF"
+        },
+        {
+            "id": "unsloth/Qwen3.6-35B-A3B-MTP-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q8_K_XL",
+            "display_name": "Qwen3.6-35B-A3B-MTP-GGUF"
+        },
+        {
+            "id": "unsloth/Qwen3-Coder-Next-GGUF",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "quant": "UD-Q8_K_XL",
+            "display_name": "Qwen3-Coder-Next-GGUF"
+        },
+        {
+            "id": "unsloth/Qwen3.6-27B-MLX-8bit",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "display_name": "Qwen3.6-27B-MLX-8bit"
+        },
+        {
+            "id": "mlx-community/gemma-4-31b-it-mxfp8",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "display_name": "gemma-4-31b-it-mxfp8"
+        },
+        {
+            "id": "google/gemma-4-31B-it",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "display_name": "gemma-4-31B-it"
+        },
+        {
+            "id": "mlx-community/gemma-4-E4B-it-4bit",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "display_name": "gemma-4-E4B-it-4bit"
+        },
+        {
+            "id": "ibm-granite/granite-docling-258M-mlx",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "display_name": "granite-docling-258M-mlx"
+        },
+        {
+            "id": "ibm-granite/granite-docling-258M",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "loaded": false,
+            "display_name": "granite-docling-258M"
+        },
+        {
+            "id": "unsloth/Qwen-Image",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "task": "text-to-image",
+            "loaded": false,
+            "display_name": "Qwen-Image"
+        },
+        {
+            "id": "qwen3-asr-0.6b",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "task": "automatic-speech-recognition",
+            "loaded": false,
+            "quant": "Q8_0"
+        },
+        {
+            "id": "qwen3-asr-1.7b",
+            "object": "model",
+            "created": 1790238026,
+            "owned_by": "unsloth-studio",
+            "task": "automatic-speech-recognition",
+            "loaded": false,
+            "quant": "Q8_0"
+        }
+    ]
+}

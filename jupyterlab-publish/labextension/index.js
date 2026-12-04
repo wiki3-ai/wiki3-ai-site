@@ -1,578 +1,105 @@
-"use strict";
-(() => {
-  // lib/git.js
-  var GIT_URL = "https://esm.sh/isomorphic-git@1.45.0";
-  var OPFS_DIR = "wiki3-git";
-  var DIR = "/repo";
-  var BRANCH = "main";
-  var DEFAULT_AUTHOR = { name: "wiki3", email: "noreply@wiki3.ai" };
-  var fsError = (code, path) => Object.assign(new Error(`${code}: ${path}`), { code, path, errno: -2 });
-  var MemoryFS = class {
-    constructor() {
-      this.files = /* @__PURE__ */ new Map();
-      this.dirs = /* @__PURE__ */ new Set(["/"]);
-    }
-    normalise(path) {
-      return "/" + String(path).split("/").filter((part) => part && part !== ".").join("/");
-    }
-    parentOf(path) {
-      const index = path.lastIndexOf("/");
-      return index <= 0 ? "/" : path.slice(0, index);
-    }
-    ensureDir(path) {
-      let current = "";
-      for (const part of path.split("/").filter(Boolean)) {
-        current += "/" + part;
-        this.dirs.add(current);
-      }
-    }
-    entry(path) {
-      const normalised = this.normalise(path);
-      const common = { mtimeMs: Date.now(), ctimeMs: Date.now(), uid: 1, gid: 1, dev: 1 };
-      if (this.dirs.has(normalised)) {
-        return {
-          ...common,
-          type: "dir",
-          mode: 16877,
-          size: 0,
-          ino: 1,
-          isDirectory: () => true,
-          isFile: () => false,
-          isSymbolicLink: () => false
-        };
-      }
-      const data = this.files.get(normalised);
-      if (!data)
-        throw fsError("ENOENT", normalised);
-      return {
-        ...common,
-        type: "file",
-        mode: 33188,
-        size: data.length,
-        ino: 2,
-        isDirectory: () => false,
-        isFile: () => true,
-        isSymbolicLink: () => false
-      };
-    }
-    async readFile(path, options = {}) {
-      const normalised = this.normalise(path);
-      const data = this.files.get(normalised);
-      if (!data)
-        throw fsError("ENOENT", normalised);
-      const encoding = typeof options === "string" ? options : options?.encoding;
-      if (encoding === "utf8" || encoding === "utf-8")
-        return new TextDecoder().decode(data);
-      return data;
-    }
-    async writeFile(path, data) {
-      const normalised = this.normalise(path);
-      this.ensureDir(this.parentOf(normalised));
-      this.files.set(normalised, typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data));
-    }
-    async unlink(path) {
-      const normalised = this.normalise(path);
-      if (!this.files.delete(normalised))
-        throw fsError("ENOENT", normalised);
-    }
-    async readdir(path) {
-      const normalised = this.normalise(path);
-      if (!this.dirs.has(normalised))
-        throw fsError("ENOENT", normalised);
-      const prefix = normalised === "/" ? "/" : normalised + "/";
-      const names = /* @__PURE__ */ new Set();
-      for (const full of [...this.files.keys(), ...this.dirs]) {
-        if (full === normalised || !full.startsWith(prefix))
-          continue;
-        names.add(full.slice(prefix.length).split("/")[0]);
-      }
-      return [...names].sort();
-    }
-    async mkdir(path) {
-      const normalised = this.normalise(path);
-      if (this.dirs.has(normalised) || this.files.has(normalised))
-        throw fsError("EEXIST", normalised);
-      this.ensureDir(normalised);
-    }
-    async rmdir(path) {
-      const normalised = this.normalise(path);
-      const prefix = normalised === "/" ? "/" : normalised + "/";
-      for (const full of [...this.files.keys(), ...this.dirs]) {
-        if (full !== normalised && full.startsWith(prefix))
-          throw fsError("ENOTEMPTY", normalised);
-      }
-      this.dirs.delete(normalised);
-    }
-    async stat(path) {
-      return this.entry(path);
-    }
-    async lstat(path) {
-      return this.entry(path);
-    }
-    async readlink(path) {
-      throw fsError("EINVAL", this.normalise(path));
-    }
-    async symlink(_target, path) {
-      throw fsError("EPERM", this.normalise(path));
-    }
-    async chmod() {
-    }
-    async rename(from, to) {
-      const source = this.normalise(from);
-      const target = this.normalise(to);
-      const data = this.files.get(source);
-      if (!data)
-        throw fsError("ENOENT", source);
-      this.files.delete(source);
-      this.ensureDir(this.parentOf(target));
-      this.files.set(target, data);
-    }
-  };
-  var walk = async (fs, path, prefix = "") => {
-    const entries = await fs.readdir(path).catch(() => []);
-    const found = [];
-    for (const entry of entries) {
-      const full = `${path}/${entry}`;
-      const stat = await fs.stat(full).catch(() => null);
-      if (!stat)
-        continue;
-      if (stat.isDirectory())
-        found.push(...await walk(fs, full, `${prefix}${entry}/`));
-      else
-        found.push(`${prefix}${entry}`);
-    }
-    return found;
-  };
-  var rootPromise = null;
-  function opfsRoot() {
-    if (!rootPromise) {
-      rootPromise = (async () => {
-        try {
-          if (!navigator.storage?.getDirectory)
-            return null;
-          const root = await navigator.storage.getDirectory();
-          return await root.getDirectoryHandle(OPFS_DIR, { create: true });
-        } catch {
-          return null;
-        }
-      })();
-    }
-    return rootPromise;
-  }
-  var flatten = (path) => path.replace(/^\/+/, "").replace(/\//g, "__");
-  var unflatten = (name) => name.replace(/__/g, "/");
-  async function persist(fs) {
-    const dir = await opfsRoot();
-    if (!dir)
-      return 0;
-    const paths = await walk(fs, `${DIR}/.git`);
-    for (const relative of paths) {
-      const bytes = await fs.readFile(`${DIR}/.git/${relative}`).catch(() => null);
-      if (!bytes)
-        continue;
-      const handle = await dir.getFileHandle(flatten(relative), { create: true });
-      const stream = await handle.createWritable();
-      await stream.write(bytes);
-      await stream.close();
-    }
-    return paths.length;
-  }
-  async function hydrate(fs) {
-    const dir = await opfsRoot();
-    if (!dir)
-      return 0;
-    let restored = 0;
-    for await (const [name, handle] of dir.entries()) {
-      if (handle.kind !== "file")
-        continue;
-      const file = await handle.getFile();
-      await fs.writeFile(`${DIR}/.git/${unflatten(name)}`, new Uint8Array(await file.arrayBuffer()));
-      restored++;
-    }
-    return restored;
-  }
-  var repoPromise = null;
-  async function loadGit() {
-    const module = await import(
-      /* @vite-ignore */
-      GIT_URL
-    );
-    const git = module.default || module;
-    if (typeof git?.init !== "function")
-      throw new Error("could not load isomorphic-git");
-    return git;
-  }
-  function getRepo() {
-    if (!repoPromise) {
-      repoPromise = (async () => {
-        const git = await loadGit();
-        const fs = new MemoryFS();
-        const restored = await hydrate(fs).catch(() => 0);
-        return { git, fs, restored };
-      })().catch((error) => {
-        repoPromise = null;
-        throw error;
-      });
-    }
-    return repoPromise;
-  }
-  var mkdirp = async (fs, path) => {
-    let current = "";
-    for (const part of path.split("/").filter(Boolean)) {
-      current += "/" + part;
-      await fs.mkdir(current).catch(() => void 0);
-    }
-  };
-  async function commitFile(file, { message, author = DEFAULT_AUTHOR } = {}) {
-    const { git, fs } = await getRepo();
-    await mkdirp(fs, DIR);
-    const abs = `${DIR}/${file.path}`;
-    await mkdirp(fs, abs.slice(0, abs.lastIndexOf("/")));
-    const current = await fs.readFile(abs, { encoding: "utf8" }).catch(() => null);
-    const unchanged = typeof current === "string" && current === file.text;
-    if (!unchanged)
-      await fs.writeFile(abs, new TextEncoder().encode(file.text));
-    await git.init({ fs, dir: DIR, defaultBranch: BRANCH }).catch(() => void 0);
-    const matrix = await git.statusMatrix({ fs, dir: DIR });
-    const changed = [];
-    for (const [path, head, workdir] of matrix) {
-      if (path !== file.path)
-        continue;
-      if (workdir === 0)
-        await git.remove({ fs, dir: DIR, filepath: path });
-      else if (head !== workdir)
-        await git.add({ fs, dir: DIR, filepath: path });
-      changed.push(`${head === 0 ? "+" : "~"}${path}`);
-    }
-    const oid = await git.commit({
-      fs,
-      dir: DIR,
-      message: message?.trim() || `Update ${file.path}`,
-      author
-    });
-    await persist(fs);
-    return {
-      oid,
-      short: oid.slice(0, 7),
-      message: message?.trim() || `Update ${file.path}`,
-      at: (/* @__PURE__ */ new Date()).toISOString(),
-      changed,
-      unchanged: unchanged ? 1 : 0
-    };
-  }
-  async function history(path, depth = 20) {
-    const { git, fs } = await getRepo();
-    const log = await git.log({ fs, dir: DIR, depth }).catch(() => []);
-    const commits = [];
-    for (const entry of log) {
-      const message = String(entry.commit.message || "").trim();
-      commits.push({
-        oid: entry.oid,
-        short: entry.oid.slice(0, 7),
-        message: message.split("\n")[0],
-        at: new Date(Number(entry.commit.author.timestamp) * 1e3).toISOString()
-      });
-    }
-    if (!path)
-      return commits;
-    let previous = null;
-    for (const commit of commits) {
-      const blob = await git.readBlob({ fs, dir: DIR, oid: commit.oid, filepath: path }).catch(() => null);
-      const text = blob ? new TextDecoder().decode(blob.blob) : null;
-      commit.touched = text !== previous;
-      previous = text;
-    }
-    return commits;
-  }
-  async function committedText(path) {
-    const { git, fs } = await getRepo();
-    const blob = await git.readBlob({ fs, dir: DIR, oid: "HEAD", filepath: path }).catch(() => null);
-    if (!blob)
-      return null;
-    return new TextDecoder().decode(blob.blob);
-  }
-  async function repoStats() {
-    const { git, fs, restored } = await getRepo();
-    const log = await git.log({ fs, dir: DIR, depth: 1e3 }).catch(() => []);
-    const objects = (await walk(fs, `${DIR}/.git/objects`).catch(() => [])).length;
-    return { commits: log.length, objects, restored };
-  }
+"use strict";(()=>{var Me="https://esm.sh/isomorphic-git@1.45.0",We="wiki3-git",y="/repo",ze="main",Be={name:"wiki3",email:"noreply@wiki3.ai"},v=(e,t)=>Object.assign(new Error(`${e}: ${t}`),{code:e,path:t,errno:-2}),oe=class{constructor(){this.files=new Map,this.dirs=new Set(["/"])}normalise(t){return"/"+String(t).split("/").filter(n=>n&&n!==".").join("/")}parentOf(t){let n=t.lastIndexOf("/");return n<=0?"/":t.slice(0,n)}ensureDir(t){let n="";for(let o of t.split("/").filter(Boolean))n+="/"+o,this.dirs.add(n)}entry(t){let n=this.normalise(t),o={mtimeMs:Date.now(),ctimeMs:Date.now(),uid:1,gid:1,dev:1};if(this.dirs.has(n))return{...o,type:"dir",mode:16877,size:0,ino:1,isDirectory:()=>!0,isFile:()=>!1,isSymbolicLink:()=>!1};let i=this.files.get(n);if(!i)throw v("ENOENT",n);return{...o,type:"file",mode:33188,size:i.length,ino:2,isDirectory:()=>!1,isFile:()=>!0,isSymbolicLink:()=>!1}}async readFile(t,n={}){let o=this.normalise(t),i=this.files.get(o);if(!i)throw v("ENOENT",o);let r=typeof n=="string"?n:n?.encoding;return r==="utf8"||r==="utf-8"?new TextDecoder().decode(i):i}async writeFile(t,n){let o=this.normalise(t);this.ensureDir(this.parentOf(o)),this.files.set(o,typeof n=="string"?new TextEncoder().encode(n):new Uint8Array(n))}async unlink(t){let n=this.normalise(t);if(!this.files.delete(n))throw v("ENOENT",n)}async readdir(t){let n=this.normalise(t);if(!this.dirs.has(n))throw v("ENOENT",n);let o=n==="/"?"/":n+"/",i=new Set;for(let r of[...this.files.keys(),...this.dirs])r===n||!r.startsWith(o)||i.add(r.slice(o.length).split("/")[0]);return[...i].sort()}async mkdir(t){let n=this.normalise(t);if(this.dirs.has(n)||this.files.has(n))throw v("EEXIST",n);this.ensureDir(n)}async rmdir(t){let n=this.normalise(t),o=n==="/"?"/":n+"/";for(let i of[...this.files.keys(),...this.dirs])if(i!==n&&i.startsWith(o))throw v("ENOTEMPTY",n);this.dirs.delete(n)}async stat(t){return this.entry(t)}async lstat(t){return this.entry(t)}async readlink(t){throw v("EINVAL",this.normalise(t))}async symlink(t,n){throw v("EPERM",this.normalise(n))}async chmod(){}async rename(t,n){let o=this.normalise(t),i=this.normalise(n),r=this.files.get(o);if(!r)throw v("ENOENT",o);this.files.delete(o),this.ensureDir(this.parentOf(i)),this.files.set(i,r)}},ie=async(e,t,n="")=>{let o=await e.readdir(t).catch(()=>[]),i=[];for(let r of o){let a=`${t}/${r}`,s=await e.stat(a).catch(()=>null);s&&(s.isDirectory()?i.push(...await ie(e,a,`${n}${r}/`)):i.push(`${n}${r}`))}return i},ne=null;function ge(){return ne||(ne=(async()=>{try{return navigator.storage?.getDirectory?await(await navigator.storage.getDirectory()).getDirectoryHandle(We,{create:!0}):null}catch{return null}})()),ne}var Je=e=>e.replace(/^\/+/,"").replace(/\//g,"__"),Ye=e=>e.replace(/__/g,"/");async function Ge(e){let t=await ge();if(!t)return 0;let n=await ie(e,`${y}/.git`);for(let o of n){let i=await e.readFile(`${y}/.git/${o}`).catch(()=>null);if(!i)continue;let a=await(await t.getFileHandle(Je(o),{create:!0})).createWritable();await a.write(i),await a.close()}return n.length}async function Ve(e){let t=await ge();if(!t)return 0;let n=0;for await(let[o,i]of t.entries()){if(i.kind!=="file")continue;let r=await i.getFile();await e.writeFile(`${y}/.git/${Ye(o)}`,new Uint8Array(await r.arrayBuffer())),n++}return n}var H=null;async function Ke(){let e=await import(Me),t=e.default||e;if(typeof t?.init!="function")throw new Error("could not load isomorphic-git");return t}function M(){return H||(H=(async()=>{let e=await Ke(),t=new oe,n=await Ve(t).catch(()=>0);return{git:e,fs:t,restored:n}})().catch(e=>{throw H=null,e})),H}var we=async(e,t)=>{let n="";for(let o of t.split("/").filter(Boolean))n+="/"+o,await e.mkdir(n).catch(()=>{})};async function xe(e,{message:t,author:n=Be}={}){let{git:o,fs:i}=await M();await we(i,y);let r=`${y}/${e.path}`;await we(i,r.slice(0,r.lastIndexOf("/")));let a=await i.readFile(r,{encoding:"utf8"}).catch(()=>null),s=typeof a=="string"&&a===e.text;s||await i.writeFile(r,new TextEncoder().encode(e.text)),await o.init({fs:i,dir:y,defaultBranch:ze}).catch(()=>{});let u=await o.statusMatrix({fs:i,dir:y}),l=[];for(let[p,m,c]of u)p===e.path&&(c===0?await o.remove({fs:i,dir:y,filepath:p}):m!==c&&await o.add({fs:i,dir:y,filepath:p}),l.push(`${m===0?"+":"~"}${p}`));let d=await o.commit({fs:i,dir:y,message:t?.trim()||`Update ${e.path}`,author:n});return await Ge(i),{oid:d,short:d.slice(0,7),message:t?.trim()||`Update ${e.path}`,at:new Date().toISOString(),changed:l,unchanged:s?1:0}}async function be(e,t=20){let{git:n,fs:o}=await M(),i=await n.log({fs:o,dir:y,depth:t}).catch(()=>[]),r=[];for(let s of i){let u=String(s.commit.message||"").trim();r.push({oid:s.oid,short:s.oid.slice(0,7),message:u.split(`
+`)[0],at:new Date(Number(s.commit.author.timestamp)*1e3).toISOString()})}if(!e)return r;let a=null;for(let s of r){let u=await n.readBlob({fs:o,dir:y,oid:s.oid,filepath:e}).catch(()=>null),l=u?new TextDecoder().decode(u.blob):null;s.touched=l!==a,a=l}return r}async function ye(e){let{git:t,fs:n}=await M(),o=await t.readBlob({fs:n,dir:y,oid:"HEAD",filepath:e}).catch(()=>null);return o?new TextDecoder().decode(o.blob):null}async function ke(){let{git:e,fs:t,restored:n}=await M(),o=await e.log({fs:t,dir:y,depth:1e3}).catch(()=>[]),i=(await ie(t,`${y}/.git/objects`).catch(()=>[])).length;return{commits:o.length,objects:i,restored:n}}function W(e){let t=document.createElement("div");t.setAttribute("role","dialog"),t.style.cssText="position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)";let n=document.createElement("div");n.style.cssText="background:var(--jp-layout-color1,#fff);color:var(--jp-ui-font-color1,#111);border-radius:8px;padding:20px 24px;width:min(34rem,calc(100vw - 2rem));max-height:80vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3);font:13px/1.6 system-ui,sans-serif";let o=document.createElement("h3");o.textContent=e,o.style.cssText="margin:0 0 12px;font-size:15px";let i=document.createElement("div"),r=document.createElement("div");return r.style.cssText="display:flex;gap:8px;justify-content:flex-end;margin-top:16px",n.append(o,i,r),t.append(n),document.body.append(t),{root:t,body:i,actions:r,close:()=>t.remove()}}function P(e,t,n,o=!1){let i=document.createElement("button");return i.type="button",i.textContent=t,i.className=o?"jp-mod-accept":"",i.style.cssText="padding:5px 12px;border-radius:4px;border:1px solid var(--jp-border-color1,#ccc);background:var(--jp-layout-color2,#eee);cursor:pointer;font:inherit",i.addEventListener("click",n),e.append(i),i}function C(e,t){let n=W(e),o=document.createElement("p");o.textContent=t,o.style.cssText="margin:0",n.body.append(o),P(n.actions,"Close",n.close,!0)}function qe(e,t,n=""){let o=W(e),i=document.createElement("p");i.textContent=t,i.style.cssText="margin:0 0 8px";let r=document.createElement("input");return r.value=n,r.style.cssText="width:100%;padding:6px 8px;border:1px solid var(--jp-border-color1,#ccc);border-radius:4px;font:inherit",o.body.append(i,r),r.focus(),r.select(),new Promise(a=>{let s=u=>{o.close(),a(u)};P(o.actions,"Cancel",()=>s(null)),P(o.actions,"OK",()=>s(r.value.trim()||null),!0),r.addEventListener("keydown",u=>{u.key==="Enter"&&s(r.value.trim()||null),u.key==="Escape"&&s(null)})})}function Xe(e,t,n){let o=W(e),i=document.createElement("p");return i.textContent=t,i.style.cssText="margin:0",o.body.append(i),new Promise(r=>{let a=s=>{o.close(),r(s)};P(o.actions,"Cancel",()=>a(!1)),P(o.actions,n,()=>a(!0),!0)})}var Qe=e=>/\.ipynb$/i.test(e);async function Ze(e,t){let n=await e.get(t,{content:!0,format:"text"}).catch(()=>null);if(!n)return null;let o=n.content;return typeof o=="string"?o:o?JSON.stringify(o):null}async function et(e,t,n){await e.save(t,Qe(t)?{type:"notebook",format:"json",content:JSON.parse(n)}:{type:"file",format:"text",content:n})}var tt=e=>{let t=new Date(e);return`${t.toLocaleDateString()} ${t.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}`};function ve(e,t,n){let o=e.serviceManager.contents,i=()=>t.currentWidget,r=()=>i()?.context?.path||null,a="wiki3-git:commit",s="wiki3-git:revert",u="wiki3-git:history";e.commands.addCommand(a,{label:"Commit this file\u2026",caption:"Record the current contents of this file in the local repository",isEnabled:()=>!!r(),execute:async()=>{let l=r();if(!l)return;let d=await Ze(o,l);if(d===null)return C("Commit failed",`${l} could not be read.`);let p=await ke().catch(()=>({commits:0,objects:0,restored:0})),m=await qe("Commit",`Message for ${l}`,`Update ${l}`);if(m)try{let c=await xe({path:l,text:d},{message:m});C("Committed",`${c.short} \u2014 ${c.message}
+`+(c.changed.length?`Recorded ${c.changed.join(", ")}.`:"Nothing had changed since the previous commit.")+(p.commits===0?`
+This is the first commit in this browser.`:""))}catch(c){C("Commit failed",String(c?.message||c))}}}),e.commands.addCommand(s,{label:"Revert this file\u2026",caption:"Replace this file with the contents it had at the last commit",isEnabled:()=>!!r(),execute:async()=>{let l=r();if(!l)return;let d=i(),p=await ye(l).catch(()=>null);if(p===null)return C("Nothing to revert to",`${l} has not been committed in this browser yet.`);if(await Xe("Revert",`Replace ${l} with the last committed version? Unsaved edits in this file are lost.`,"Revert"))try{await et(o,l,p),await d?.context?.revert?.(),C("Reverted",`${l} now matches its last commit.`)}catch(c){C("Revert failed",String(c?.message||c))}}}),e.commands.addCommand(u,{label:"History of this file\u2026",caption:"Commits that changed this file, newest first",isEnabled:()=>!!r(),execute:async()=>{let l=r();if(!l)return;let d=await be(l).catch(()=>[]),p=d.filter(c=>c.touched),m=W(`History \u2014 ${l}`);if(d.length){let c=document.createElement("div");for(let E of p.length?p:d){let S=document.createElement("div");S.style.cssText="padding:6px 0;border-top:1px solid var(--jp-border-color3,#eee)";let x=document.createElement("div");x.style.cssText="display:flex;gap:8px;align-items:baseline";let h=document.createElement("code");h.textContent=E.short;let f=document.createElement("span");f.textContent=E.message,f.style.cssText="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";let g=document.createElement("span");g.textContent=tt(E.at),g.style.cssText="opacity:.6;font-size:12px;white-space:nowrap",x.append(h,f,g),S.append(x),c.append(S)}m.body.append(c);let w=document.createElement("p");w.textContent=p.length?`${p.length} commit(s) changed this file.`:"No commit has changed this file yet.",w.style.cssText="margin:12px 0 0;opacity:.7",m.body.append(w)}else{let c=document.createElement("p");c.textContent="No commits in this browser yet. Use Commit this file.",c.style.cssText="margin:0",m.body.append(c)}P(m.actions,"Close",m.close,!0)}});for(let l of[a,s,u])n?.addItem({command:l,category:"Git"}),e.contextMenu.addItem({command:l,selector:".jp-Notebook",rank:90});try{e.mainMenu?.fileMenu?.addGroup([{command:a},{command:s},{command:u}],41)}catch(l){console.log("[wiki3-git] Could not add to File menu:",l)}}function k(e){return String(e??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}var z=`{% extends "base" %}
+{% block extra_head %}
+<style>{{ site_style }}</style>
+{% endblock %}
+{% block before_notebook %}{{ nav_html }}{% endblock %}
+`,O=`
+.wiki-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  flex-wrap: wrap;
+  margin: 0 auto 1.5em;
+  padding: 0 0.5em 0.75em;
+  max-width: 992px;
+  font-size: 0.875rem;
+  border-bottom: 1px solid var(--border-color);
+}
+.wiki-nav a, .wiki-nav button {
+  font: inherit;
+  color: var(--link-color);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0.15em 0.5em;
+  text-decoration: none;
+  cursor: pointer;
+}
+.wiki-nav a:hover, .wiki-nav button:hover {
+  background: var(--subtle-bg);
+  border-color: var(--border-color);
+}
+.wiki-nav .wiki-home { font-weight: 600; }
+.wiki-nav .wiki-actions { margin-left: auto; display: flex; gap: 0.25em; }
+.wiki-nav .wiki-sep { color: var(--muted-color); }
 
-  // lib/git-commands.js
-  function overlay(title) {
-    const root = document.createElement("div");
-    root.setAttribute("role", "dialog");
-    root.style.cssText = "position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)";
-    const box = document.createElement("div");
-    box.style.cssText = "background:var(--jp-layout-color1,#fff);color:var(--jp-ui-font-color1,#111);border-radius:8px;padding:20px 24px;width:min(34rem,calc(100vw - 2rem));max-height:80vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3);font:13px/1.6 system-ui,sans-serif";
-    const heading = document.createElement("h3");
-    heading.textContent = title;
-    heading.style.cssText = "margin:0 0 12px;font-size:15px";
-    const body = document.createElement("div");
-    const actions = document.createElement("div");
-    actions.style.cssText = "display:flex;gap:8px;justify-content:flex-end;margin-top:16px";
-    box.append(heading, body, actions);
-    root.append(box);
-    document.body.append(root);
-    return { root, body, actions, close: () => root.remove() };
-  }
-  function button(parent, label, onClick, primary = false) {
-    const element = document.createElement("button");
-    element.type = "button";
-    element.textContent = label;
-    element.className = primary ? "jp-mod-accept" : "";
-    element.style.cssText = "padding:5px 12px;border-radius:4px;border:1px solid var(--jp-border-color1,#ccc);background:var(--jp-layout-color2,#eee);cursor:pointer;font:inherit";
-    element.addEventListener("click", onClick);
-    parent.append(element);
-    return element;
-  }
-  function say(title, message) {
-    const ui = overlay(title);
-    const line = document.createElement("p");
-    line.textContent = message;
-    line.style.cssText = "margin:0";
-    ui.body.append(line);
-    button(ui.actions, "Close", ui.close, true);
-  }
-  function ask(title, message, initial = "") {
-    const ui = overlay(title);
-    const line = document.createElement("p");
-    line.textContent = message;
-    line.style.cssText = "margin:0 0 8px";
-    const input = document.createElement("input");
-    input.value = initial;
-    input.style.cssText = "width:100%;padding:6px 8px;border:1px solid var(--jp-border-color1,#ccc);border-radius:4px;font:inherit";
-    ui.body.append(line, input);
-    input.focus();
-    input.select();
-    return new Promise((resolve) => {
-      const finish = (value) => {
-        ui.close();
-        resolve(value);
-      };
-      button(ui.actions, "Cancel", () => finish(null));
-      button(ui.actions, "OK", () => finish(input.value.trim() || null), true);
-      input.addEventListener("keydown", (event) => {
-        if (event.key === "Enter")
-          finish(input.value.trim() || null);
-        if (event.key === "Escape")
-          finish(null);
-      });
-    });
-  }
-  function confirm(title, message, okLabel) {
-    const ui = overlay(title);
-    const line = document.createElement("p");
-    line.textContent = message;
-    line.style.cssText = "margin:0";
-    ui.body.append(line);
-    return new Promise((resolve) => {
-      const finish = (value) => {
-        ui.close();
-        resolve(value);
-      };
-      button(ui.actions, "Cancel", () => finish(false));
-      button(ui.actions, okLabel, () => finish(true), true);
-    });
-  }
-  var isNotebook = (path) => /\.ipynb$/i.test(path);
-  async function readFile(contents, path) {
-    const model = await contents.get(path, { content: true, format: "text" }).catch(() => null);
-    if (!model)
-      return null;
-    const content = model.content;
-    if (typeof content === "string")
-      return content;
-    return content ? JSON.stringify(content) : null;
-  }
-  async function writeFile(contents, path, text) {
-    await contents.save(path, isNotebook(path) ? { type: "notebook", format: "json", content: JSON.parse(text) } : { type: "file", format: "text", content: text });
-  }
-  var when = (iso) => {
-    const date = new Date(iso);
-    return `${date.toLocaleDateString()} ${date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-  };
-  function registerGitCommands(app, tracker, palette) {
-    const contents = app.serviceManager.contents;
-    const current = () => tracker.currentWidget;
-    const currentPath = () => current()?.context?.path || null;
-    const COMMIT = "wiki3-git:commit";
-    const REVERT = "wiki3-git:revert";
-    const HISTORY = "wiki3-git:history";
-    app.commands.addCommand(COMMIT, {
-      label: "Commit this file\u2026",
-      caption: "Record the current contents of this file in the local repository",
-      isEnabled: () => !!currentPath(),
-      execute: async () => {
-        const path = currentPath();
-        if (!path)
-          return;
-        const text = await readFile(contents, path);
-        if (text === null)
-          return say("Commit failed", `${path} could not be read.`);
-        const stats = await repoStats().catch(() => ({ commits: 0, objects: 0, restored: 0 }));
-        const message = await ask("Commit", `Message for ${path}`, `Update ${path}`);
-        if (!message)
-          return;
-        try {
-          const result = await commitFile({ path, text }, { message });
-          say("Committed", `${result.short} \u2014 ${result.message}
-` + (result.changed.length ? `Recorded ${result.changed.join(", ")}.` : "Nothing had changed since the previous commit.") + (stats.commits === 0 ? "\nThis is the first commit in this browser." : ""));
-        } catch (error) {
-          say("Commit failed", String(error?.message || error));
-        }
-      }
-    });
-    app.commands.addCommand(REVERT, {
-      label: "Revert this file\u2026",
-      caption: "Replace this file with the contents it had at the last commit",
-      isEnabled: () => !!currentPath(),
-      execute: async () => {
-        const path = currentPath();
-        if (!path)
-          return;
-        const panel = current();
-        const committed = await committedText(path).catch(() => null);
-        if (committed === null) {
-          return say("Nothing to revert to", `${path} has not been committed in this browser yet.`);
-        }
-        const ok = await confirm("Revert", `Replace ${path} with the last committed version? Unsaved edits in this file are lost.`, "Revert");
-        if (!ok)
-          return;
-        try {
-          await writeFile(contents, path, committed);
-          await panel?.context?.revert?.();
-          say("Reverted", `${path} now matches its last commit.`);
-        } catch (error) {
-          say("Revert failed", String(error?.message || error));
-        }
-      }
-    });
-    app.commands.addCommand(HISTORY, {
-      label: "History of this file\u2026",
-      caption: "Commits that changed this file, newest first",
-      isEnabled: () => !!currentPath(),
-      execute: async () => {
-        const path = currentPath();
-        if (!path)
-          return;
-        const commits = await history(path).catch(() => []);
-        const touched = commits.filter((commit) => commit.touched);
-        const ui = overlay(`History \u2014 ${path}`);
-        if (!commits.length) {
-          const empty = document.createElement("p");
-          empty.textContent = "No commits in this browser yet. Use Commit this file.";
-          empty.style.cssText = "margin:0";
-          ui.body.append(empty);
-        } else {
-          const list = document.createElement("div");
-          for (const commit of touched.length ? touched : commits) {
-            const row = document.createElement("div");
-            row.style.cssText = "padding:6px 0;border-top:1px solid var(--jp-border-color3,#eee)";
-            const head = document.createElement("div");
-            head.style.cssText = "display:flex;gap:8px;align-items:baseline";
-            const oid = document.createElement("code");
-            oid.textContent = commit.short;
-            const message = document.createElement("span");
-            message.textContent = commit.message;
-            message.style.cssText = "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
-            const at = document.createElement("span");
-            at.textContent = when(commit.at);
-            at.style.cssText = "opacity:.6;font-size:12px;white-space:nowrap";
-            head.append(oid, message, at);
-            row.append(head);
-            list.append(row);
-          }
-          ui.body.append(list);
-          const note = document.createElement("p");
-          note.textContent = touched.length ? `${touched.length} commit(s) changed this file.` : "No commit has changed this file yet.";
-          note.style.cssText = "margin:12px 0 0;opacity:.7";
-          ui.body.append(note);
-        }
-        button(ui.actions, "Close", ui.close, true);
-      }
-    });
-    for (const command of [COMMIT, REVERT, HISTORY]) {
-      palette?.addItem({ command, category: "Git" });
-      app.contextMenu.addItem({ command, selector: ".jp-Notebook", rank: 90 });
-    }
-    try {
-      app.mainMenu?.fileMenu?.addGroup([{ command: COMMIT }, { command: REVERT }, { command: HISTORY }], 41);
-    } catch (error) {
-      console.log("[wiki3-git] Could not add to File menu:", error);
-    }
-  }
-
-  // lib/federation.js
-  var win = window;
-  console.log("[wiki3-extension/federation] Setting up Module Federation container");
-  var scope = "@wiki3-ai/jupyterlab-publish";
-  async function importShared(pkg) {
-    const sharedScope = container.sharedScope;
-    if (!sharedScope) {
-      throw new Error(`[wiki3-extension] Shared scope not initialized for ${pkg}`);
-    }
-    const versions = sharedScope[pkg];
-    if (!versions) {
-      console.warn(`[wiki3-extension] Shared module ${pkg} not found in shared scope`);
-      return null;
-    }
-    const versionKeys = Object.keys(versions);
-    if (versionKeys.length === 0) {
-      throw new Error(`[wiki3-extension] No versions available for ${pkg}`);
-    }
-    const version = versions[versionKeys[0]];
-    const factory = version?.get;
-    if (typeof factory !== "function") {
-      throw new Error(`[wiki3-extension] Module ${pkg} has no factory function`);
-    }
-    let result = factory();
-    if (result && typeof result.then === "function")
-      result = await result;
-    if (typeof result === "function")
-      result = result();
-    console.log(`[wiki3-extension] Loaded ${pkg}`);
-    return result;
-  }
-  var container = {
-    init: (sharedScope) => {
-      console.log("[wiki3-extension/federation] init() called");
-      if (!win._JUPYTERLAB)
-        win._JUPYTERLAB = {};
-      container.sharedScope = sharedScope;
-      return Promise.resolve();
-    },
-    get: async (module) => {
-      console.log(`[wiki3-extension/federation] get() called for module: ${module}`);
-      if (module === "./extension") {
-        return async () => {
-          const notebookModule = await importShared("@jupyterlab/notebook");
-          const apputils = await importShared("@jupyterlab/apputils").catch(() => null);
-          const { INotebookTracker } = notebookModule;
-          const ICommandPalette = apputils?.ICommandPalette;
-          const plugin = {
-            id: "@wiki3-ai/jupyterlab-publish:plugin",
-            description: "Git commands for the files in this notebook drive",
-            autoStart: true,
-            requires: ICommandPalette ? [INotebookTracker, ICommandPalette] : [INotebookTracker],
-            activate: (app, tracker, palette) => {
-              console.log("[wiki3-extension] Extension activated");
-              registerGitCommands(app, tracker, palette);
-              console.log("[wiki3-extension] Git commands registered");
-            }
-          };
-          return {
-            __esModule: true,
-            default: [plugin]
-          };
-        };
-      }
-      throw new Error(`[wiki3-extension] Unknown module: ${module}`);
-    },
-    sharedScope: null
-  };
-  var federation_default = container;
-  win._JUPYTERLAB = win._JUPYTERLAB || {};
-  win._JUPYTERLAB[scope] = container;
-  console.log("[wiki3-extension/federation] Module Federation container registered for scope:", scope);
-})();
+.wiki-list {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 992px;
+}
+.wiki-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  padding: 0.5em 0.75em;
+  border-bottom: 1px solid var(--border-color);
+}
+.wiki-row:last-child { border-bottom: none; }
+.wiki-name { flex: 1; min-width: 0; }
+.wiki-name a { color: var(--link-color); text-decoration: none; }
+.wiki-name a:hover { text-decoration: underline; }
+.wiki-actions { display: flex; gap: 0.25em; }
+.wiki-action-button {
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--muted-color);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 0.1em 0.5em;
+  text-decoration: none;
+}
+.wiki-action-button:hover { background: var(--subtle-bg); }
+.wiki-intro {
+  margin: 0 auto 1.5em;
+  max-width: 992px;
+  padding: 0 0.5em;
+  color: var(--muted-color);
+}
+`;function re(e){let t=(e.crumbs??[]).map((i,r)=>`${r?'<span class="wiki-sep" aria-hidden="true">/</span>':""}<a href="${k(i.href)}">${k(i.name)}</a>`).join(""),n=(e.actions??[]).map(i=>{let r=i.download?' download aria-label="Download" title="Download"':' target="_blank" rel="noopener noreferrer"';return`<a href="${k(i.href)}"${r}>${k(i.label)}</a>`}).join(""),o=e.publishPath?`<button type="button" data-publish="${k(e.publishPath)}" aria-label="Publish this site" title="Publish this site">publish</button>`:"";return'<nav class="wiki-nav" aria-label="Site"><a class="wiki-home" href="/wiki/index.html">wiki</a>'+(t?`<span class="wiki-sep" aria-hidden="true">/</span>${t}`:"")+`<span class="wiki-actions">${n}${o}</span></nav>`}function Ee(e){return`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${k(e.title)}</title>
+<style>
+${e.style}
+${O}
+</style>
+</head>
+<body>
+${e.nav}
+${e.body}
+</body>
+</html>
+`}function B(e){return e.split(`
+`).filter(t=>!t.includes("data-wiki3-external")).join(`
+`)}var $e="/.wiki3/render.json";function se(){return{version:1,renderer:"",notebooks:{},indexes:{}}}async function I(e){let t=typeof e=="string"?new TextEncoder().encode(e):e,n=await crypto.subtle.digest("SHA-256",t.buffer);return[...new Uint8Array(n)].map(o=>o.toString(16).padStart(2,"0")).join("")}async function J(e){try{let t=await e.bytes($e);if(!t)return se();let n=JSON.parse(new TextDecoder().decode(t.bytes));return n?.version!==1?se():{version:1,renderer:String(n.renderer||""),notebooks:n.notebooks&&typeof n.notebooks=="object"?n.notebooks:{},indexes:n.indexes&&typeof n.indexes=="object"?n.indexes:{}}}catch{return se()}}async function Y(e,t){let n=new TextEncoder().encode(JSON.stringify(t));await e.set($e,n,"application/json"),await e.settled()}function G(e){return async t=>{let n=await e.bytes(t);return n?new TextDecoder().decode(n.bytes):null}}var ae=null;function nt(){return performance.getEntriesByType("resource").map(n=>n.name).find(n=>n.includes("@wiki3-ai/jupyterlab-publish/index.js"))||`${location.origin}/extensions/@wiki3-ai/jupyterlab-publish/index.js`}async function ot(){try{let e=await fetch(nt(),{cache:"no-store"});if(e.ok)return await I(new Uint8Array(await e.arrayBuffer()))}catch{}try{let e=await fetch(`${location.origin}/extensions/@wiki3-ai/jupyterlab-publish/package.json`,{cache:"no-store"});if(e.ok){let t=await e.json();if(t?.version)return`version:${t.version}`}}catch{}return"unknown"}function V(e){return ae||(ae=ot()),ae.then(t=>I(`${t}
+${e}`))}function it(){let e=document.body?.dataset?.baseUrl||"/",t=new URL(e,window.location.href);return t.pathname.endsWith("/")||(t.pathname+="/"),new URL("extensions/@wiki3-ai/jupyterlab-publish/render/renderer.js",t).href}async function q(){let{PAGE_STYLE:e,RENDERER_VERSION:t}=await ce();return`${t}
+${e}
+${O}
+${z}`}var K=null;function ce(){if(!K){let e=it();K=import(e).catch(t=>{throw K=null,new Error(`The page renderer could not be loaded from ${e}. Rebuild this extension with \`npm run build:prod\`. (${t instanceof Error?t.message:String(t)})`)})}return K}var R=e=>e.split("/").map(encodeURIComponent).join("/"),$=e=>`/wiki/${e.replace(/\.ipynb$/i,".html")}`,T=e=>`/files/${e}`,N=e=>e?`/wiki/${e}/index.html`:"/wiki/index.html",le=e=>{let t=e.lastIndexOf("/");return t<0?"":e.slice(0,t)},A=e=>(e.split("/").pop()||e).replace(/\.ipynb$/i,""),rt=e=>Array.isArray(e)?e.join(""):e==null?"":String(e);function st(){return{template:"wiki3-site",templates:[{name:"wiki3-site",source:z}]}}async function Se(e,t,n){let o;try{o=await e.get(t,{content:!0})}catch{return}let i=Array.isArray(o?.content)?o.content:[];for(let r of i)if(!(!r?.name||r.name.startsWith("."))){if(r.type==="directory"){await Se(e,r.path,n);continue}/\.ipynb$/i.test(r.name)&&n.push(r)}}function at(e,t){for(let n of e)if(n?.cell_type==="markdown")for(let o of rt(n.source).split(`
+`)){let i=o.trim();if(i.startsWith("#"))return i.replace(/^#+\s*/,"").trim()}return A(t).replace(/[-_]/g," ").replace(/\b\w/g,n=>n.toUpperCase())}function Te(e){if(!e)return[];let t=e.split("/");return t.map((n,o)=>({name:n,href:N(t.slice(0,o+1).join("/"))}))}function ct(e){return{path:$(e.path),title:e.title,html:e.html}}function lt(e){return[{label:"edit",href:`/notebooks/index.html?path=${R(e)}`},{label:"lab",href:`/lab/index.html?path=${R(e)}`},{label:"down",href:T(e),download:!0}]}function dt(e){let t=e.path.slice(e.dir?e.dir.length+1:0).replace(/\.ipynb$/i,".html");return`<li class="wiki-row" role="listitem"><div class="wiki-actions" role="group" aria-label="Actions">${[`<a class="wiki-action-button" href="/notebooks/index.html?path=${R(e.path)}" target="_blank" rel="noopener noreferrer" aria-label="Edit" title="Edit">edit</a>`,`<a class="wiki-action-button" href="/lab/index.html?path=${R(e.path)}" target="_blank" rel="noopener noreferrer" aria-label="Open in JupyterLab" title="Open in JupyterLab">lab</a>`,`<a class="wiki-action-button" href="${T(e.path)}" download aria-label="Download" title="Download">down</a>`].join("")}</div><span class="wiki-name"><a href="${R(t)}" title="${k(e.title)}">${k(A(e.path))}</a></span></li>`}function ut(e,t,n){let o=t.filter(c=>c.dir===e),i=t.filter(c=>c.dir.startsWith(e?`${e}/`:"")&&c.dir!==e),r=[...new Set(i.map(c=>c.dir.slice(e?e.length+1:0).split("/")[0]))],a=o.slice().sort((c,w)=>A(c.path).localeCompare(A(w.path))).map(dt).join(`
+`),s=r.sort().map(c=>`<li class="wiki-row" role="listitem"><span class="wiki-name"><a href="${`./${R(c)}/index.html`}">${k(c)}/</a></span></li>`).join(`
+`),u=a||s?"":"<p>No notebooks here yet.</p>",l=(a?`<section class="wiki-files"><ul class="wiki-list" role="list">
+${a}
+</ul></section>`:"")+(s?`<section class="wiki-folders"><ul class="wiki-list" role="list">
+${s}
+</ul></section>`:"")+u,d=e&&e.split("/").pop()||"Wiki",p=re({crumbs:Te(le(e)),actions:[{label:"files",href:"/tree/index.html"},{label:"lab",href:"/lab/index.html"}],publishPath:N(e)}),m=Ee({title:d,style:n,nav:p,body:`<h1 class="wiki-intro">${k(d)}</h1>
+${l}`});return{path:N(e),title:d,html:m}}async function X(e){let{contents:t,onStatus:n=()=>{}}=e,o=await ce(),i=o.PAGE_STYLE,r=e.cache??null,a=r?.read,s=x=>r&&x&&x.renderedWith===r.renderer?x:null;n("Reading the notebook drive\u2026");let u=[];e.paths?.length?u.push(...e.paths.map(x=>({name:x,path:x,type:"notebook"}))):await Se(t,"",u),u.sort((x,h)=>x.path.localeCompare(h.path));let l=[],d=[],p=[],m={},c=[],w=0,E=0;for(let[x,h]of u.entries()){let f=h.path,g=s(r?.records[f]);if(g&&a&&h.last_modified&&g.modified===h.last_modified&&g.size===h.size){let he=await a($(f)),He=await a(T(f));if(he&&He){E+=1,c.push({path:f,dir:g.dir,title:g.title}),d.push($(f),T(f)),p.push({path:$(f),title:g.title}),m[f]=g;continue}}n(`Reading ${f} (${x+1}/${u.length})\u2026`);let b=(await t.get(f,{content:!0,format:"json"}))?.content;if(!b||!Array.isArray(b.cells))throw new Error(`${f} did not come back as a notebook, so it cannot be rendered.`);let pe=await I(JSON.stringify(b));if(g&&a&&g.sourceHash===pe&&await a($(f))){E+=1,c.push({path:f,dir:g.dir,title:g.title}),d.push($(f),T(f)),p.push({path:$(f),title:g.title}),m[f]={...g,modified:h.last_modified??g.modified,size:h.size??g.size};continue}n(`Rendering ${f} (${x+1}/${u.length})\u2026`);let me=le(f),fe=at(b.cells,f),Fe=await o.renderNotebook(b,st(),{page_title:fe,nav_html:re({crumbs:Te(me),actions:lt(f),publishPath:$(f)}),site_style:O}),j={path:f,dir:me,title:fe,html:Fe,json:JSON.stringify(b,null,2)},F=ct(j);l.push({path:F.path,text:F.html,type:"text/html; charset=utf-8"},{path:T(f),text:j.json,type:"application/json"}),p.push(F),c.push({path:f,dir:j.dir,title:j.title}),d.push(F.path,T(f)),m[f]={sourceHash:pe,title:j.title,dir:j.dir,renderedWith:r?.renderer??"",modified:h.last_modified,size:h.size},w+=1}let S={};if(e.indexes!==!1){let x=new Set([""]);for(let h of c){let f=h.dir;for(;f;)x.add(f),f=le(f)}for(let h of[...x].sort()){let f=await I(JSON.stringify({here:c.filter(b=>b.dir===h).map(b=>[A(b.path),b.title]).sort(),below:[...new Set(c.filter(b=>b.dir!==h&&b.dir.startsWith(h?`${h}/`:"")).map(b=>b.dir.slice(h?h.length+1:0).split("/")[0]))].sort(),renderer:r?.renderer??""})),g=r?.indexes?.[h];if(r&&a&&g?.signature===f&&await a(N(h))){d.push(N(h)),p.push({path:N(h),title:h&&h.split("/").pop()||"Wiki"}),S[h]={signature:f};continue}let _=ut(h,c,i);l.push({path:_.path,text:_.html,type:"text/html; charset=utf-8"}),p.push(_),d.push(_.path),S[h]={signature:f}}}return n(w===0?`Nothing changed \u2014 ${c.length} notebook(s) already rendered.`:`${w} of ${c.length} notebook(s) rendered, ${E} already current.`),console.log(`[wiki3 render] ${w} rendered, ${E} reused, ${c.length} notebook(s), renderer=${(r?.renderer??"none").slice(0,8)}`),{files:l,paths:d,pages:p,notebooks:c.length,rendered:w,records:m,indexes:S}}function pt(e,t){let n=e.pages.filter(i=>i.html);return(t&&n.find(i=>i.path===t)||n.find(i=>i.path==="/wiki/index.html")||n[0])?.html??null}function je(e,t){let n=pt(e,t);return n?B(n):null}var Q=null;function Z(){return Q||(Q=(async()=>{let t=await(await import(`${location.origin}/wiki3/engine.js?v=5`)).openStore({dir:"wiki3-site"});return console.log(`[wiki3 site] store: ${t.backend}`),t})().catch(e=>{throw Q=null,new Error(`The site's local store could not be opened: ${e?.message||e}`)})),Q}var mt=e=>new TextEncoder().encode(e);async function Ce(e,t){let n=t||await Z();for(let o of e.files){let i=o.base64?Uint8Array.from(atob(o.base64),r=>r.charCodeAt(0)):mt(o.text??"");await n.set(o.path.startsWith("/")?o.path:`/${o.path}`,i,o.type)}return await n.settled(),n}function Pe(e,t){let n=new Map(e.list().map(i=>[i.path,i])),o={};for(let i of t){let r=n.get(i);r&&(o[i]={sha256:r.hash,size:r.size,type:r.type})}return o}var de="wiki3.site.pending";function Re(){try{let e=JSON.parse(localStorage.getItem(de)||"[]");return Array.isArray(e)?e.filter(t=>typeof t=="string"):[]}catch{return[]}}function ft(e){localStorage.setItem(de,JSON.stringify([...new Set(e)].sort()))}function ht(...e){ft([...Re(),...e])}function Ne(){localStorage.removeItem(de)}function D(e){let t=Re(),n=document.getElementById("wiki3-sync-badge");if(!t.length){n?.remove();return}let o=n||document.createElement("button"),i=t.filter(a=>a.endsWith(".html")).length||t.length;o.id="wiki3-sync-badge",o.setAttribute("type","button"),o.title=t.slice(0,12).join(`
+`)+(t.length>12?`
+\u2026 ${t.length-12} more`:""),o.textContent=`${i} page${i===1?"":"s"} saved here, not on Cloudflare \u2014 Sync`,o.style.cssText="position:fixed;right:16px;bottom:16px;z-index:9999;max-width:26rem;padding:8px 12px;border-radius:6px;border:1px solid #b98900;background:#fff8e1;color:#4a3a00;cursor:pointer;text-align:left;font:13px/1.45 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.2)";let r=()=>{o.disabled=!0,Promise.resolve(e()).finally(()=>{o.disabled=!1,D(e)})};o.onclick=r,n||document.body.append(o)}async function wt(e,t){let n=await Z(),o=await V(await q()),i=await J(n),r=await X({contents:t.contents,paths:[e],indexes:!1,cache:{renderer:o,records:i.notebooks,indexes:i.indexes,read:G(n)}});if(!r.files.length)return console.log(`[wiki3 site] ${e} is unchanged; its page was not rewritten`),[];await Ce(r,n),await Y(n,{version:1,renderer:o,notebooks:{...i.notebooks,...r.records},indexes:i.indexes});let a=r.files.map(s=>s.path.startsWith("/")?s.path:`/${s.path}`);return ht(...a),D(t.onSync),a}async function _e(e){return Ce(e)}function Oe(e,t){let n=new WeakSet,o=new Map,i=new Map,r=s=>{let u=i.get(s),l=(u?u.catch(()=>{}):Promise.resolve()).then(async()=>{await wt(s,t)}).catch(d=>{console.error("[wiki3 site] save did not reach the store",d),gt(`${s} saved, but its page could not be updated here: ${d?.message||d}`)}).finally(()=>{i.get(s)===l&&i.delete(s)});i.set(s,l)},a=s=>{let u=s?.context;!u||n.has(u)||(n.add(u),u.saveState.connect((l,d)=>{if(d!=="completed")return;let p=o.get(u.path);p&&window.clearTimeout(p),o.set(u.path,window.setTimeout(()=>{o.delete(u.path),r(u.path)},400))}))};e.currentChanged.connect((s,u)=>{u&&a(u)}),e.currentWidget&&a(e.currentWidget),D(t.onSync)}function gt(e){let t=document.createElement("div");t.setAttribute("role","alert"),t.textContent=e,t.style.cssText="position:fixed;right:16px;bottom:64px;z-index:9999;max-width:26rem;padding:8px 12px;border-radius:6px;background:#7a1f1f;color:#fff;font:13px/1.45 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25)",document.body.append(t),window.setTimeout(()=>t.remove(),9e3)}var Ie="/wiki3/engine.js",xt="0.3.1",ee=null;function bt(){return ee||(ee=import(`${location.origin}${Ie}?v=${xt}`).catch(t=>{throw ee=null,new Error(`Could not load the publish engine from ${Ie} (${t?.message||t}). This notebook has to be published from the wiki3 site itself.`)})),ee}async function Ae(e,t={}){return(await bt()).publishSite({files:e,options:t,onStatus:t.onStatus,onLog:t.onLog})}function yt(e){let t=document.createElement("div");t.setAttribute("role","dialog"),t.setAttribute("aria-label",e),t.style.cssText="position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)";let n=document.createElement("div");n.style.cssText="background:var(--jp-layout-color1,#fff);color:var(--jp-ui-font-color1,#111);border-radius:8px;padding:20px 24px;width:min(34rem,calc(100vw - 2rem));max-height:80vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3);font:13px/1.6 system-ui,sans-serif";let o=document.createElement("h3");o.textContent=e,o.style.cssText="margin:0 0 12px;font-size:15px";let i=document.createElement("p");i.textContent="Starting\u2026",i.style.cssText="margin:0 0 16px;opacity:.85";let r=document.createElement("div");return r.style.cssText="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap",n.append(o,i,r),t.append(n),document.body.append(t),{setStatus:l=>{i.textContent=l},note:l=>{let d=document.createElement("p");return d.style.cssText="margin:0 0 10px",d.textContent=l,n.insertBefore(d,r),d},link:(l,d)=>{let p=document.createElement("a");return p.href=l,p.textContent=d,p.target="_blank",p.rel="noopener",p.style.cssText="display:block;margin:0 0 14px;color:#176b4a;word-break:break-all",n.insertBefore(p,r),p},button:(l,d,p=!1)=>{let m=document.createElement("button");return m.type="button",m.textContent=l,m.className=p?"jp-mod-accept":"",m.style.cssText="padding:5px 12px;border-radius:4px;border:1px solid var(--jp-border-color1,#ccc);background:var(--jp-layout-color2,#eee);cursor:pointer;font:inherit",m.addEventListener("click",d),r.append(m),m},close:()=>t.remove(),setHeading:l=>{o.textContent=l}}}function De(e,t,n){let o=t&&e.pages.find(c=>c.path===t)||e.pages.find(c=>c.path==="/wiki/index.html")||e.pages[0];if(!o)return!1;let i=document.createElement("div");i.setAttribute("role","dialog"),i.setAttribute("aria-label","Preview"),i.style.cssText="position:fixed;inset:0;z-index:10001;display:flex;flex-direction:column;background:rgba(0,0,0,.6)";let r=document.createElement("div");r.style.cssText="display:flex;gap:12px;align-items:center;padding:8px 12px;background:var(--jp-layout-color1,#fff);color:var(--jp-ui-font-color1,#111);font:13px system-ui,sans-serif";let a=document.createElement("span");a.textContent="Preview \u2014 nothing is uploaded";let s=document.createElement("select");s.style.cssText="margin-left:auto;font:inherit;padding:4px;max-width:min(28rem,50vw)";for(let c of e.pages){let w=document.createElement("option");w.value=c.path,w.textContent=c.path,s.append(w)}s.value=o.path;let u=document.createElement("button");u.type="button",u.textContent="Close",u.style.cssText="padding:5px 12px;border-radius:4px;border:1px solid var(--jp-border-color1,#ccc);background:var(--jp-layout-color2,#eee);cursor:pointer;font:inherit";let l=document.createElement("iframe");l.setAttribute("sandbox","allow-scripts allow-popups"),l.style.cssText="flex:1;border:0;background:#fff;margin:8px;box-shadow:0 10px 40px rgba(0,0,0,.3)";let d=async()=>{let c=je(e,s.value);if(c){l.srcdoc=c;return}let w=n?await n(s.value):null;l.srcdoc=w?B(w):"<p>This page is unchanged, and its copy could not be read from this browser.</p>"},p=()=>{i.remove(),document.removeEventListener("keydown",m)},m=c=>{c.key==="Escape"&&p()};return s.addEventListener("change",()=>{d()}),u.addEventListener("click",p),document.addEventListener("keydown",m),r.append(a,s,u),i.append(r,l),document.body.append(i),d(),u.focus(),!0}async function ue(e){let t=yt("Syncing this site"),n=null,o=null,i=null,r=a=>{n=a,o||(o=t.button("Preview",()=>De(a,void 0,i||void 0),!1))};try{let a=await Z(),s=await V(await q()),u=await J(a),l=G(a);i=l;let d=await X({contents:e.contents,onStatus:t.setStatus,cache:{renderer:s,records:u.notebooks,indexes:u.indexes,read:l}});if(r(d),e.previewOnly)return t.setHeading("Preview"),t.setStatus(`${d.pages.length} page(s); ${d.rendered} rendered now. Nothing was uploaded.`),t.button("Sync now",()=>{t.close(),ue({...e,previewOnly:!1}).catch(()=>{})},!0),t.button("Close",t.close,!1),{site:d};d.files.length&&await _e(d);let p=Pe(a,d.paths);await Y(a,{version:1,renderer:s,notebooks:d.records,indexes:d.indexes}),t.setStatus("Uploading to Cloudflare \u2014 this is the only step that needs your account\u2026");let m=await Ae([],{target:"site",tree:p,store:a,onStatus:t.setStatus,onLog:c=>console.log("[wiki3 sync]",c)});return Ne(),D(e.onSync||(()=>{})),t.setHeading("Synced"),t.setStatus(""),t.note(`${m.files} path(s) live, ${m.uploaded} new blob(s), ${m.blobs} blob(s) in total.`),m.cid&&t.note(`site ${m.cid.slice(0,12)}`),t.link(m.url||location.origin,m.url||location.origin),t.button("Close",t.close,!0),{site:d,result:m}}catch(a){let s=String(a?.message||a);throw console.error("[wiki3 sync]",a),t.setHeading("Sync failed"),t.setStatus(s),n&&(t.note("The pages are stored in this browser; only the upload failed. Nothing is lost."),o||(o=t.button("Preview",()=>De(n,void 0,i||void 0),!0))),/client|oauth|session/i.test(s)&&t.link("/wiki3/setup","Open publisher setup \u2197"),t.button("Close",t.close,!1),a}}var L="wiki3:site:publish",U=window;console.log("[wiki3-extension/federation] Setting up Module Federation container");var Ue="@wiki3-ai/jupyterlab-publish";async function Le(e){let t=te.sharedScope;if(!t)throw new Error(`[wiki3-extension] Shared scope not initialized for ${e}`);let n=t[e];if(!n)return console.warn(`[wiki3-extension] Shared module ${e} not found in shared scope`),null;let o=Object.keys(n);if(o.length===0)throw new Error(`[wiki3-extension] No versions available for ${e}`);let r=n[o[0]]?.get;if(typeof r!="function")throw new Error(`[wiki3-extension] Module ${e} has no factory function`);let a=r();return a&&typeof a.then=="function"&&(a=await a),typeof a=="function"&&(a=a()),console.log(`[wiki3-extension] Loaded ${e}`),a}var te={init:e=>(console.log("[wiki3-extension/federation] init() called"),U._JUPYTERLAB||(U._JUPYTERLAB={}),te.sharedScope=e,Promise.resolve()),get:async e=>{if(console.log(`[wiki3-extension/federation] get() called for module: ${e}`),e==="./extension")return async()=>{let t=await Le("@jupyterlab/notebook"),n=await Le("@jupyterlab/apputils").catch(()=>null),{INotebookTracker:o}=t,i=n?.ICommandPalette,r=[];return i&&r.push(["palette",i]),{__esModule:!0,default:[{id:"@wiki3-ai/jupyterlab-publish:plugin",description:"Version control for the drive, and publishing the site from it",autoStart:!0,requires:[o,...r.map(([,s])=>s)],activate:(s,u,...l)=>{let d={};r.forEach(([c],w)=>{d[c]=l[w]});let p=d.palette;console.log("[wiki3-extension] Extension activated"),ve(s,u,p),s.commands.addCommand(L,{label:"Sync this site to Cloudflare",caption:"Upload the pages this browser holds, and make that tree live",isEnabled:()=>!0,execute:async()=>{await ue({contents:s.serviceManager.contents,onSync:()=>{s.commands.execute(L)}}).catch(()=>{})}}),p?.addItem({command:L,category:"Wiki3"}),console.log("[wiki3-extension] Git commands and site publish registered"),Oe(u,{contents:s.serviceManager.contents,onSync:()=>{s.commands.execute(L)}});let m=decodeURIComponent(location.search||"");/[?&](wiki3=publish|publish(=[^&]*)?)($|&)/.test(m)&&Promise.resolve(s.restored).catch(()=>{}).then(()=>s.commands.execute(L))}}]}};throw new Error(`[wiki3-extension] Unknown module: ${e}`)},sharedScope:null},Gt=te;U._JUPYTERLAB=U._JUPYTERLAB||{};U._JUPYTERLAB[Ue]=te;console.log("[wiki3-extension/federation] Module Federation container registered for scope:",Ue);})();
