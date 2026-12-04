@@ -11,6 +11,7 @@
  * would be a second definition of what a notebook looks like.
  */
 import { SITE_STYLE, SITE_TEMPLATE, asPreview, escapeHtml, indexDocument, navHtml, } from './site-chrome';
+import { THEME_HREF } from './site-theme';
 import { sha256Hex } from './site-cache';
 import { loadRenderer } from './renderer';
 // ---- paths -----------------------------------------------------------------
@@ -97,21 +98,21 @@ function rowFor(notebook) {
         .slice(notebook.dir ? notebook.dir.length + 1 : 0)
         .replace(/\.ipynb$/i, '.html');
     const actions = [
-        `<a class="wiki-action-button" href="/notebooks/index.html?path=${encodePath(notebook.path)}"` +
+        `<a class="jp-Button" href="/notebooks/index.html?path=${encodePath(notebook.path)}"` +
             ` target="_blank" rel="noopener noreferrer" aria-label="Edit" title="Edit">edit</a>`,
-        `<a class="wiki-action-button" href="/lab/index.html?path=${encodePath(notebook.path)}"` +
+        `<a class="jp-Button" href="/lab/index.html?path=${encodePath(notebook.path)}"` +
             ` target="_blank" rel="noopener noreferrer" aria-label="Open in JupyterLab" title="Open in JupyterLab">lab</a>`,
-        `<a class="wiki-action-button" href="${sourcePathOf(notebook.path)}"` +
+        `<a class="jp-Button" href="${sourcePathOf(notebook.path)}"` +
             ` download aria-label="Download" title="Download">down</a>`,
     ].join('');
     return (`<li class="wiki-row" role="listitem">` +
-        `<div class="wiki-actions" role="group" aria-label="Actions">${actions}</div>` +
+        `<div class="wiki-row-actions" role="group" aria-label="Actions">${actions}</div>` +
         `<span class="wiki-name"><a href="${encodePath(href)}" title="${escapeHtml(notebook.title)}">` +
         `${escapeHtml(stemOf(notebook.path))}</a></span>` +
         `</li>`);
 }
 /** The index for one directory: the notebooks in it, then the folders below it. */
-function indexFor(dir, notebooks, pageStyle) {
+function indexFor(dir, notebooks) {
     const here = notebooks.filter((notebook) => notebook.dir === dir);
     const below = notebooks.filter((notebook) => notebook.dir.startsWith(dir ? `${dir}/` : '') && notebook.dir !== dir);
     const folders = [...new Set(below.map((notebook) => notebook.dir.slice(dir ? dir.length + 1 : 0).split('/')[0]))];
@@ -143,9 +144,9 @@ function indexFor(dir, notebooks, pageStyle) {
     });
     const html = indexDocument({
         title,
-        style: pageStyle,
+        themeHref: THEME_HREF,
         nav,
-        body: `<h1 class="wiki-intro">${escapeHtml(title)}</h1>\n${body}`,
+        body: `<h1>${escapeHtml(title)}</h1>\n${body}`,
     });
     return { path: indexPathOf(dir), title, html };
 }
@@ -159,7 +160,6 @@ function indexFor(dir, notebooks, pageStyle) {
 export async function renderSite(options) {
     const { contents, onStatus = () => undefined } = options;
     const renderer = await loadRenderer();
-    const pageStyle = renderer.PAGE_STYLE;
     const shared = options.cache ?? null;
     const read = shared?.read;
     /** A record is usable only if the same renderer produced the page it describes. */
@@ -229,6 +229,7 @@ export async function renderSite(options) {
         // comes from the exporter, with a template that adds the site's own navigation.
         const html = await renderer.renderNotebook(content, siteSettings(), {
             page_title: title,
+            theme_href: THEME_HREF,
             nav_html: navHtml({
                 title,
                 crumbs: breadcrumbsFor(dir),
@@ -295,7 +296,7 @@ export async function renderSite(options) {
                     continue;
                 }
             }
-            const page = indexFor(dir, entries, pageStyle);
+            const page = indexFor(dir, entries);
             files.push({ path: page.path, text: page.html, type: 'text/html; charset=utf-8' });
             pages.push(page);
             paths.push(page.path);

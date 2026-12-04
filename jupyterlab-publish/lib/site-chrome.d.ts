@@ -1,21 +1,21 @@
 /**
- * The site's own chrome: navigation, the sync badge, and the index pages.
+ * The site's own chrome: the toolbar over a page, and the directory indexes.
  *
- * Notebook pages are rendered by the HTML exporter, which knows nothing about a
- * site. What a site adds is navigation around the document and a listing for
- * each directory, and both need the exporter's stylesheet so that a page and
- * the index that links to it do not look like two different sites.
+ * Nothing here is a design. The toolbar's CSS and class names are copied verbatim from
+ * the pages this site already published (the last nbconvert build, `docs/wiki/map.html`),
+ * and everything else on a page comes from JupyterLab's stylesheet, which the renderer
+ * links. Additions are limited to the index listing, which nbconvert never made.
  */
 export declare function escapeHtml(value: unknown): string;
 /**
  * The template the exporter is asked to use for a published page.
  *
- * It extends the exporter's own document, so the cells and the stylesheet stay
- * the exporter's -- this only adds the site's navigation and its styles.
+ * It extends the exporter's own document, so the cells and the stylesheet stay the
+ * exporter's -- this only adds the toolbar and the behaviour that makes its buttons
+ * work. The script is marked as external so a preview can drop it.
  */
 export declare const SITE_TEMPLATE = "{% extends \"base\" %}\n{% block extra_head %}\n<style>{{ site_style }}</style>\n<script src=\"/static/wiki_behavior.js\" defer data-wiki3-external></script>\n{% endblock %}\n{% block before_notebook %}{{ nav_html }}{% endblock %}\n";
-/** Site styles, applied after the exporter's stylesheet. */
-export declare const SITE_STYLE = "\n/* The bar the page is read under: identity and breadcrumbs on the left, actions on the\n   right. Sticky, so the edit and publish actions are reachable from the middle of a long\n   notebook, and full width, so it reads as chrome rather than as part of the document. */\n.wiki-nav {\n  position: sticky;\n  top: 0;\n  z-index: 10;\n  display: flex;\n  align-items: center;\n  gap: 0.5rem;\n  flex-wrap: nowrap;\n  padding: 0.5rem 1rem;\n  background: var(--page-bg);\n  border-bottom: 1px solid var(--border-color);\n  font-family: var(--font-family);\n  font-size: 0.8125rem;\n  line-height: 1.5;\n}\n.wiki-nav-left {\n  display: flex;\n  align-items: center;\n  gap: 0.4rem;\n  min-width: 0;\n}\n.wiki-nav-right {\n  display: flex;\n  align-items: center;\n  gap: 0.4rem;\n  margin-left: auto;\n  overflow-x: auto;\n  scrollbar-width: none;\n}\n.wiki-nav-right::-webkit-scrollbar { display: none; }\n\n.wiki-nav a,\n.wiki-nav button {\n  display: inline-flex;\n  align-items: center;\n  flex: 0 0 auto;\n  padding: 0.2rem 0.65rem;\n  border-radius: 4px;\n  border: 1px solid var(--border-color);\n  background: var(--subtle-bg);\n  color: var(--text-color);\n  font: inherit;\n  text-decoration: none;\n  white-space: nowrap;\n  cursor: pointer;\n}\n.wiki-nav button { appearance: none; -webkit-appearance: none; }\n.wiki-nav a:hover,\n.wiki-nav button:hover {\n  border-color: var(--link-color);\n  background: var(--page-bg);\n}\n.wiki-nav a:focus-visible,\n.wiki-nav button:focus-visible {\n  outline: 2px solid var(--link-color);\n  outline-offset: 2px;\n}\n.wiki-nav .wiki-home {\n  border-color: transparent;\n  background: none;\n  font-weight: 600;\n  padding-left: 0;\n}\n.wiki-nav .wiki-sep { color: var(--muted-color); }\n.wiki-nav .wiki-title {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 600;\n  font-size: 0.9375rem;\n  color: var(--text-color);\n}\n\n.wiki-list {\n  list-style: none;\n  margin: 0 auto;\n  padding: 0;\n  max-width: 992px;\n}\n.wiki-row {\n  display: flex;\n  align-items: center;\n  gap: 0.75rem;\n  padding: 0.5rem 0.75rem;\n  border-bottom: 1px solid var(--border-color);\n}\n.wiki-row:last-child { border-bottom: none; }\n.wiki-name { flex: 1; min-width: 0; }\n.wiki-name a { color: var(--link-color); text-decoration: none; }\n.wiki-name a:hover { text-decoration: underline; }\n.wiki-actions { display: flex; gap: 0.35rem; }\n.wiki-action-button {\n  font: inherit;\n  font-size: 0.75rem;\n  color: var(--text-color);\n  border: 1px solid var(--border-color);\n  background: var(--subtle-bg);\n  border-radius: 4px;\n  padding: 0.1rem 0.5rem;\n  text-decoration: none;\n}\n.wiki-action-button:hover { border-color: var(--link-color); }\n.wiki-intro {\n  margin: 1.5rem auto 1rem;\n  max-width: 992px;\n  padding: 0 1rem;\n  font-size: 1.5rem;\n}\n";
+export declare const SITE_STYLE = "\n    .jp-Button, .jp-Button:visited {\n      display: inline-flex;\n      align-items: center;\n      justify-content: center;\n      gap: 0.25rem;\n      padding: 0.25rem 0.75rem;\n      border-radius: 4px;\n      border: 1px solid var(--jp-border-color2);\n      background: var(--jp-layout-color2);\n      color: inherit;\n      text-decoration: none;\n      font-size: var(--jp-ui-font-size1, 14px);\n      line-height: 1.4;\n      cursor: pointer;\n    }\n    .jp-Button:hover,\n    .jp-Button:focus {\n      border-color: var(--jp-brand-color1);\n      text-decoration: none;\n    }\n    .jp-Button:focus-visible {\n      outline: 2px solid var(--jp-brand-color1);\n      outline-offset: 2px;\n    }\n    button.jp-Button {\n      appearance: none;\n      -webkit-appearance: none;\n    }\n    body.jp-mod-light,\n    body.jp-mod-dark {\n      background: var(--jp-layout-color0);\n      color: var(--jp-ui-font-color1);\n    }\n    .wiki-toolbar {\n      position: sticky;\n      top: 0;\n      z-index: 1000;\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      gap: 1rem;\n      padding: 0.75rem 1rem;\n      background: var(--jp-layout-color1);\n      border-bottom: 1px solid var(--jp-border-color2);\n    }\n    .wiki-toolbar-left {\n      display: flex;\n      align-items: center;\n      gap: 0.75rem;\n      min-width: 0;\n    }\n    .wiki-toolbar-title {\n      font-weight: 600;\n      font-size: var(--jp-ui-font-size2, 16px);\n      white-space: nowrap;\n      overflow: hidden;\n      text-overflow: ellipsis;\n    }\n    .wiki-toolbar-actions {\n      display: flex;\n      flex-wrap: wrap;\n      gap: 0.5rem;\n      align-items: center;\n    }\n    .wiki-main {\n      max-width: 960px;\n      margin: 0 auto;\n      padding: 1rem 1.5rem;\n    }\n    .wiki-breadcrumbs {\n      display: flex;\n      align-items: center;\n      gap: 0.25rem;\n      flex-wrap: wrap;\n    }\n    .wiki-breadcrumb-sep {\n      color: var(--jp-ui-font-color2);\n      margin: 0 0.125rem;\n    }\n    .wiki-breadcrumb-current {\n      font-weight: 600;\n    }\n    .wiki-share-success {\n      box-shadow: 0 0 0 2px var(--jp-success-color1);\n    }\n    .wiki-sr-only {\n      position: absolute;\n      width: 1px;\n      height: 1px;\n      padding: 0;\n      margin: -1px;\n      overflow: hidden;\n      clip: rect(0, 0, 0, 0);\n      border: 0;\n    }\n\n    .wiki-list {\n      list-style: none;\n      margin: 0;\n      padding: 0;\n    }\n    .wiki-row {\n      display: flex;\n      align-items: center;\n      gap: 0.75rem;\n      padding: 0.5rem 0;\n      border-bottom: 1px solid var(--jp-border-color2);\n    }\n    .wiki-row:last-child { border-bottom: none; }\n    .wiki-name { flex: 1; min-width: 0; }\n    .wiki-name a { color: var(--jp-content-link-color); text-decoration: none; }\n    .wiki-name a:hover { text-decoration: underline; }\n    .wiki-row-actions { display: flex; gap: 0.35rem; }\n    .wiki-row-actions .jp-Button {\n      padding: 0.1rem 0.5rem;\n      font-size: var(--jp-ui-font-size0, 12px);\n    }\n";
 export interface Crumb {
     name: string;
     href: string;
@@ -26,8 +26,9 @@ export interface Action {
     download?: boolean;
 }
 /**
- * The bar a page is read under: where you are on the left, what you can do on the
- * right. `title` is the page's own heading, so the bar and the document agree.
+ * The toolbar: where you are on the left, what you can do on the right.
+ *
+ * `title` is the page's own heading, so the bar and the document agree.
  */
 export declare function navHtml(options: {
     title?: string;
@@ -38,12 +39,12 @@ export declare function navHtml(options: {
 /**
  * A page that is not a notebook -- a directory index.
  *
- * It reuses the exporter's stylesheet so that walking from an index into a
+ * It links the same theme stylesheet as a notebook page, so walking from an index into a
  * notebook does not change the look of the page.
  */
 export declare function indexDocument(options: {
     title: string;
-    style: string;
+    themeHref: string;
     nav: string;
     body: string;
 }): string;

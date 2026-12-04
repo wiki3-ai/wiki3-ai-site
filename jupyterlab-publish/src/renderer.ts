@@ -13,6 +13,7 @@
  */
 
 import { SITE_STYLE, SITE_TEMPLATE } from './site-chrome';
+import { THEME_VERSION } from './site-theme';
 
 /** The template settings the exporter understands. */
 export interface TemplateSettings {
@@ -27,8 +28,6 @@ export interface Renderer {
     settings: TemplateSettings,
     variables?: Record<string, unknown>
   ): Promise<string>;
-  /** The exporter's stylesheet, for the pages that are not notebooks. */
-  PAGE_STYLE: string;
   /** Changes when the rendered markup changes. */
   RENDERER_VERSION: string;
 }
@@ -49,8 +48,9 @@ export function rendererUrl(): string {
  * compare against next time.
  */
 export async function rendererIdentitySource(): Promise<string> {
-  const { PAGE_STYLE, RENDERER_VERSION } = await loadRenderer();
-  return `${RENDERER_VERSION}\n${PAGE_STYLE}\n${SITE_STYLE}\n${SITE_TEMPLATE}`;
+  const { RENDERER_VERSION } = await loadRenderer();
+  // The theme stylesheet is a file this build ships, so its version is ours to bump.
+  return `${RENDERER_VERSION}\n${THEME_VERSION}\n${SITE_STYLE}\n${SITE_TEMPLATE}`;
 }
 
 let pending: Promise<Renderer> | null = null;

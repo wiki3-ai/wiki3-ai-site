@@ -12,6 +12,7 @@
  * synced.
  */
 import { SITE_STYLE, SITE_TEMPLATE } from './site-chrome';
+import { THEME_VERSION } from './site-theme';
 /** Where the compiled renderer sits, relative to the app root. */
 export function rendererUrl() {
     const base = document.body?.dataset?.baseUrl || '/';
@@ -25,8 +26,9 @@ export function rendererUrl() {
  * compare against next time.
  */
 export async function rendererIdentitySource() {
-    const { PAGE_STYLE, RENDERER_VERSION } = await loadRenderer();
-    return `${RENDERER_VERSION}\n${PAGE_STYLE}\n${SITE_STYLE}\n${SITE_TEMPLATE}`;
+    const { RENDERER_VERSION } = await loadRenderer();
+    // The theme stylesheet is a file this build ships, so its version is ours to bump.
+    return `${RENDERER_VERSION}\n${THEME_VERSION}\n${SITE_STYLE}\n${SITE_TEMPLATE}`;
 }
 let pending = null;
 /**

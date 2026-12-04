@@ -22,8 +22,6 @@ export interface TemplateSettings {
 /** The slice of the exporter's standalone module this module needs. */
 export interface Renderer {
     renderNotebook(notebook: unknown, settings: TemplateSettings, variables?: Record<string, unknown>): Promise<string>;
-    /** The exporter's stylesheet, for the pages that are not notebooks. */
-    PAGE_STYLE: string;
     /** Changes when the rendered markup changes. */
     RENDERER_VERSION: string;
 }

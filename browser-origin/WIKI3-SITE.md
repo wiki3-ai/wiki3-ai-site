@@ -142,7 +142,8 @@ safest failure mode.
 ## The site is HTML; JavaScript is only for enhancement
 
 What a reader downloads is a finished document: cells, outputs, syntax-highlighted code
-and typeset maths are all in the file, and the stylesheet is inline. An **exported** page
+and typeset maths are all in the file, styled by JupyterLab's own stylesheet (linked, or
+inlined in a standalone export). An **exported** page
 contains no script at all — verified on `files/map.ipynb`: 538 KB, 11 highlighted code
 blocks, 2 typeset equations, 0 scripts.
 

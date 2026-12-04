@@ -136,7 +136,7 @@
       }
     },
     "_build": {
-      "load": "static/remoteEntry.92e7e08f522fd6df.js",
+      "load": "static/remoteEntry.b67a5a64b6925598.js",
       "extension": "./extension",
       "style": "./style"
     }

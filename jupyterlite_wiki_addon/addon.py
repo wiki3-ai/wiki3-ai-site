@@ -34,3 +34,18 @@ class WikiPageAddon(BaseAddon):
                 (self.copy_one, [src, dest]),
             ],
         )
+
+        # JupyterLab's own stylesheet, so that a published page is styled by the theme
+        # the editor is styled by rather than by anything written here.
+        theme_src = Path(__file__).parent / "static" / "notebook-theme.css"
+        theme_dest = manager.output_dir / "static" / "notebook-theme.css"
+
+        yield self.task(
+            name="copy:notebook-theme.css",
+            doc="copy JupyterLab's stylesheet to static",
+            file_dep=[theme_src],
+            targets=[theme_dest],
+            actions=[
+                (self.copy_one, [theme_src, theme_dest]),
+            ],
+        )

@@ -38,11 +38,13 @@ export const loadRenderer = async () => ({ PAGE_STYLE, RENDERER_VERSION, renderN
 writeFileSync(join(staged, 'renderer.js'), stubRenderer);
 copyFileSync(join(lib, 'site-cache.js'), join(staged, 'site-cache.js'));
 copyFileSync(join(lib, 'site-chrome.js'), join(staged, 'site-chrome.js'));
+copyFileSync(join(lib, 'site-theme.js'), join(staged, 'site-theme.js'));
 writeFileSync(
   join(staged, 'site-render.js'),
   readFileSync(join(lib, 'site-render.js'), 'utf8')
     .replace(/from '\.\/renderer'/, "from './renderer.js'")
     .replace(/from '\.\/site-chrome'/, "from './site-chrome.js'")
+    .replace(/from '\.\/site-theme'/, "from './site-theme.js'")
     .replace(/from '\.\/site-cache'/, "from './site-cache.js'"),
 );
 
@@ -127,7 +129,7 @@ check('the root index lists the notebook', rootIndex.includes('href="map.html"')
 check('the root index links the folder', rootIndex.includes('href="./notes/index.html"'));
 check('the nested index lists its notebooks only',
   page('/wiki/notes/index.html').text.includes('href="one.html"') && !page('/wiki/notes/index.html').text.includes('map.html'));
-check('an index uses the renderer\'s stylesheet', rootIndex.includes('--stub: 1'));
+check('an index links JupyterLab\'s stylesheet', rootIndex.includes('/static/notebook-theme.css'));
 const indexScripts = rootIndex.match(/<script[^>]*>/g) || [];
 check('an index carries the site enhancement and nothing else',
   indexScripts.length === 1 && indexScripts[0].includes('/static/wiki_behavior.js') &&

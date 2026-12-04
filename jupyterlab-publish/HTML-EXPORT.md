@@ -39,8 +39,12 @@ renderer and `jupyter lite build` would ship that one instead, which is exactly 
 have silently changed appearance before.
 
 Its pipeline is `remark` → `rehype` (+ raw, MathJax, Shiki) → `rehype-stringify`, assembled
-into a document by a `minijinja` template (`src/template.html.j2`), whose stylesheet is
-`src/style.ts` so that pages which are *not* notebooks can reuse it.
+into a document by a `minijinja` template (`src/template.html.j2`). The template emits
+JupyterLab's own class names (`jp-Cell`, `jp-InputArea`, `jp-RenderedHTMLCommon`, …), so the
+page is styled by JupyterLab's stylesheet rather than by anything written here:
+`jupyterlite_wiki_addon/static/notebook-theme.css`, copied from this repository's last
+nbconvert build and shipped at `/static/notebook-theme.css`. A site links it; a standalone
+export inlines it, so the file carries its own styling.
 
 ### What was fixed in the fork
 
@@ -56,10 +60,11 @@ unhighlighted code, Python cells labelled `language-markdown`. Three causes:
    reinterpreted. Code now goes straight to `highlighter.codeToHtml()`, and the language is
    resolved from `kernelspec.language` then `language_info.name`, through an alias table,
    falling back to plain text when no grammar is bundled — rather than throwing.
-3. **No Shiki stylesheet.** Two themes are requested, so tokens carry `--shiki-light` and
-   `--shiki-dark` and the page must choose with `prefers-color-scheme`; that CSS was missing
-   entirely. `src/style.ts` now also supplies document typography, tables, and MathJax
-   overflow.
+3. **No Shiki stylesheet.** Two themes were requested, so tokens carried light colours
+   inline and dark ones in `--shiki-dark`, and the page had nothing to choose between them.
+   Shiki is now asked for **one** theme (`light-plus`, the closest bundled palette to the
+   Pygments one nbconvert used), which needs no CSS at all. The muted `vitesse` default made
+   code look washed out beside JupyterLab's own typography.
 
 Also fixed: an unrenderable output no longer aborts the whole page (it falls back to
 `text/plain`, then to nothing); error tracebacks are escaped instead of asking Shiki for a
