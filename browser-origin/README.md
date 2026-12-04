@@ -34,6 +34,8 @@ user's own Cloudflare account.
 | `public/backup.js` | Wires **Back up blobs** to `public/blossom.js` |
 | `public/publish.js` | One-click publish to the user's Cloudflare account (OAuth PKCE + upload) |
 | `public/oauth-callback.html` | Consent popup callback: hands the code back to the opener |
+| `BLOSSOM.md` | Storage design: OPFS layout, BUD routes, tickets, manifest publishing |
+| `WIKI3-SITE.md` | Plan for publishing notebook-generated sites from wiki3.ai |
 
 ## Deploy
 

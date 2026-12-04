@@ -65,6 +65,48 @@ function mountFiles(files) {
   }
 }
 
+// Mount a plain list of files: what another app sends when it has already generated
+// a site (JupyterLite rendering notebooks to HTML, say). Paths are absolute.
+function mountBundle(files) {
+  const clean = (path) => {
+    const parts = String(path || "").split("/").filter((part) => part && part !== "." && part !== "..");
+    return "/" + parts.join("/");
+  };
+  let count = 0;
+  for (const file of files) {
+    const path = clean(file.path);
+    if (!path || path === "/") continue;
+    let bytes;
+    if (typeof file.text === "string") bytes = new TextEncoder().encode(file.text);
+    else if (typeof file.base64 === "string") bytes = Uint8Array.from(atob(file.base64), (c) => c.charCodeAt(0));
+    else if (file.bytes) bytes = new Uint8Array(file.bytes);
+    else continue;
+    put(path, bytes, file.type || MIME[ext(path)] || "application/octet-stream");
+    count++;
+  }
+  log(`mounted ${count} file(s) from a bundle`);
+  return count;
+}
+
+// Another app (wiki3.ai/JupyterLite) can hand its generated site over with
+// postMessage({type:"wiki3-mount", files:[...]}) once the page is opened from it.
+// `?allow=https://wiki3.ai` widens the sender list beyond this origin.
+const ALLOWED_SENDERS = [
+  location.origin,
+  ...(new URLSearchParams(location.search).get("allow") || "").split(",").filter(Boolean),
+];
+
+window.addEventListener("message", (event) => {
+  if (!ALLOWED_SENDERS.includes(event.origin)) return;
+  const message = event.data || {};
+  if (message.type !== "wiki3-mount") return;
+  const count = mountBundle(Array.isArray(message.files) ? message.files : []);
+  event.source?.postMessage(
+    { type: "wiki3-mount-done", id: message.id, count, files: listFiles(), stats: undefined },
+    event.origin,
+  );
+});
+
 // ---- request handling ------------------------------------------------------
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -180,4 +222,4 @@ function boot() {
 if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", boot);
 else boot();
 
-export { put, mountFiles, listFiles, snapshot, storeStats, blossomURIFor, handleRequest, store };
+export { put, mountFiles, mountBundle, listFiles, snapshot, storeStats, blossomURIFor, handleRequest, store };
