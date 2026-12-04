@@ -41,9 +41,21 @@ const settings = read('src/site-settings.ts');
 check('saving publishes', federation.includes('if (changed && settings.autoPublish) schedulePublish();'));
 check('a publish is debounced', /setTimeout\(\(\) => void publishUnattended\(\), delay\)/.test(federation));
 check(
-  'an unattended publish does not open a popup the browser will block',
-  /if \(engine\?\.signedIn\?\.\(\)\)/.test(federation) && /'Sign in'/.test(federation),
+  'an unattended publish never opens a popup the browser would block',
+  // A key signs locally, so the save path can publish without a gesture; a browser with
+  // no credential at all is asked, and the answer is where consent comes from.
+  /const key = await engine\?\.siteIdentity\?\.\(\)/.test(federation) &&
+    /if \(engine\?\.signedIn\?\.\(\) \|\| key \|\| !engine\)/.test(federation) &&
+    /'Publishing identity…'/.test(federation),
 );
+check(
+  'a key can be brought, shown and forgotten',
+  ['importSiteKey', 'exportSiteKey', 'forgetSiteKey', 'generateSiteKey', 'siteIdentity'].every((name) =>
+    read('../browser-origin/public/engine.js').includes(`export ${name === 'siteIdentity' ? 'async function' : name.startsWith('import') || name.startsWith('generate') ? 'async function' : 'function'} ${name}`),
+  ),
+);
+check('an nsec is accepted as a key', read('../browser-origin/public/blossom.js').includes('secretFromInput') &&
+  read('../browser-origin/public/blossom.js').includes('nsec'));
 check('publishing after save is a setting', /autoPublish/.test(settings) && /publishDelay/.test(settings));
 check('only one publish runs at a time', /if \(inflight\) return inflight;/.test(federation));
 

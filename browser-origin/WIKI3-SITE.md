@@ -326,6 +326,24 @@ That is what lets a one-click deployment work without anyone hunting for an acco
 the window for it is only "deployed but never published". Set `SITE_PUBLISHERS` to fix the
 owner up front or to allow more than one; delete `__site/owner.json` to reset a claim.
 
+**Who is publishing.** Two credentials are accepted on every write, and they are checked in
+the same place (`authorize()` in `blossom.js`):
+
+| credential | how it arrives | what the server needs |
+| --- | --- | --- |
+| Cloudflare ticket | `Ticket <payload>.<hmac>`, minted at `/host/ticket` from an access token | `TICKET_SECRET`, and an OAuth client for the origin |
+| Nostr key | `Nostr <base64 kind-24242 event>`, signed in the browser with `t=publish` | the key's `npub` in `SITE_PUBLISHERS` (`nostr:<npub>`), or a claim |
+
+The key route is what makes a self-hosted site possible without an OAuth app, an API token or
+a server secret: the editor signs each write locally, and the Worker only has to recognise the
+key. A site can allow both (`cf:<account id>, nostr:<npub>`), and the editor prefers the
+ticket when a session exists because that identity travels between browsers.
+
+Keys are `nsec`/`npub` (NIP-19 bech32), can come from a NIP-07 extension, be pasted, or be
+generated in the editor; the editor can also show the nsec so it can be carried to another
+browser. The key lives in the origin's `localStorage`, so it is a credential *for this site*
+— mint one per site rather than pasting the key you sign notes with.
+
 **Undoing a publish.** The pointer is one object:
 
     npx wrangler r2 object delete wiki3-blossom/__site/current.json
@@ -391,6 +409,10 @@ absent: inject `IStatusBar`, and fall back to joining
 **Settings need a schema at `schemas/<package>/<plugin>.json`, copied by the build.** Without
 it `settingRegistry.load()` rejects and the settings do not exist; with it they appear in the
 Settings Editor and can be overridden per deployment in `overrides.json`.
+
+**`showDialog` renders its body with React.** Passing a `document.createElement(...)` node
+fails with `Minified React error #31` and the dialog shows buttons over nothing. Wrap the node
+in a lumino `Widget` (`new Widget({ node })`), which is what the dialog expects.
 
 **esbuild does not rewrite `new URL('*.wasm', import.meta.url)`** inside `minijinja-js`, so
 the renderer needs `minijinja_js_bg.wasm` copied next to it, or it dies with

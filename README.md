@@ -29,7 +29,7 @@ So there are two things you can do with this repository:
 | where | what it says |
 | --- | --- |
 | status bar, bottom right | `Site` up to date · *n* pages to publish · publishing · failed — click to publish now |
-| **Site** menu | publish, preview, open, sign in/out, promote, setup, settings |
+| **Site** menu | publish, preview, open, sign in/out, publishing identity, promote, setup, settings |
 | Command Palette → **Site** | the same commands |
 | notification centre | what was published or what failed, with the action to take |
 | Settings → **Site publishing** | publish after saving, quiet time, which site a publish updates, client id, account id, logging |
@@ -38,8 +38,11 @@ Saving publishes. Everything else is for the cases where that is not enough: `Pr
 renders and shows the pages without publishing, and `Promote the draft to live` makes the
 live site serve the draft's tree — one pointer copy, no rendering, no uploads.
 
-Sign-in is per tab and uses Cloudflare OAuth via `/wiki3/setup`; `browser-origin/WIKI3-SITE.md`
-documents the flow, the two deployments, and the traps.
+Publishing is authorised by one of two identities: a **Nostr key** (pasted as an `nsec`,
+generated, or supplied by a NIP-07 extension — the site only needs its `npub`) or your
+**Cloudflare account** (OAuth via `/wiki3/setup`). The key route needs no OAuth client and no
+`TICKET_SECRET`; `Site → Publishing identity…` says which one is in force.
+`browser-origin/WIKI3-SITE.md` documents both, the two deployments, and the traps.
 
 ## Repository layout
 

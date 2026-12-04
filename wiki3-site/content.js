@@ -93,7 +93,7 @@ async function permitPublisher(env, identity, site) {
       ? { ok: true }
       : {
           ok: false,
-          message: `this site belongs to another Cloudflare account; ${identity} may not publish to it`,
+          message: `this site's publisher list does not include ${identity}`,
         };
   }
 
@@ -103,7 +103,7 @@ async function permitPublisher(env, identity, site) {
   if (record?.identity) {
     return mayPublish(identity, new Set([record.identity]))
       ? { ok: true }
-      : { ok: false, message: `this site is claimed by ${record.identity}` };
+      : { ok: false, message: `this site was claimed by ${record.identity}, which is not ${identity}` };
   }
 
   if (await readPointer(env, site)) {

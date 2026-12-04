@@ -11,10 +11,10 @@
   "cloudflare": {
     "bindings": {
       "SITE_PUBLISHERS": {
-        "description": "Who may publish to this site, as `cf:<your account id>`. Leave empty and the first publish from the editor claims the site for the account that made it; set it to fix the owner before the site goes live. Your account id is on the right-hand side of https://dash.cloudflare.com/ after any path, or in `npx wrangler whoami`."
+        "description": "Who may publish to this site: `cf:<your account id>`, or `nostr:<npub>` for a key, or both separated by a comma. Leave empty and the first publish from the editor claims the site for the identity that made it; set it to fix the owner before the site goes live. With a key, no OAuth client or TICKET_SECRET is needed \u2014 `Site \u2192 Publishing identity\u2026` shows the npub to paste here."
       },
       "TICKET_SECRET": {
-        "description": "Signs the one-hour tickets the editor presents after Cloudflare consent. Any long random string: generate one with `openssl rand -hex 32`. Without it the editor cannot publish, because `/host/ticket` answers 503."
+        "description": "Signs the one-hour tickets the editor presents after Cloudflare consent. Any long random string: generate one with `openssl rand -hex 32`. Without it the Cloudflare sign-in cannot publish (`/host/ticket` answers 503); publishing with a `nostr:` key does not need it."
       },
       "BLOB_PUBLIC_URL": {
         "description": "Only needed if you deploy reader Workers rather than publishing to this site's own assets: the bucket's public URL. Leave empty otherwise."

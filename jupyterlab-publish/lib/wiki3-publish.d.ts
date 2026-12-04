@@ -91,6 +91,19 @@ interface Engine {
     }): Promise<unknown>;
     /** Whether this tab already holds a session, so a publish can start without a popup. */
     signedIn(): boolean;
+    siteIdentity(): Promise<{
+        source: 'extension' | 'local';
+        pubkey: string;
+        npub: string;
+    } | null>;
+    importSiteKey(input: string): Promise<{
+        npub: string;
+    }>;
+    exportSiteKey(): string | null;
+    forgetSiteKey(): void;
+    generateSiteKey(): Promise<{
+        npub: string;
+    }>;
     forgetToken(): void;
     promoteDraft(options?: {
         onStatus?: (text: string) => void;

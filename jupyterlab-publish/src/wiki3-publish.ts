@@ -78,12 +78,18 @@ interface Engine {
   ensureSession(options?: { clientId?: string; scopes?: string; onStatus?: (text: string) => void }): Promise<unknown>;
   /** Whether this tab already holds a session, so a publish can start without a popup. */
   signedIn(): boolean;
+  // Who signs a publish, and the key that can be brought from somewhere else.
+  siteIdentity(): Promise<{ source: 'extension' | 'local'; pubkey: string; npub: string } | null>;
+  importSiteKey(input: string): Promise<{ npub: string }>;
+  exportSiteKey(): string | null;
+  forgetSiteKey(): void;
+  generateSiteKey(): Promise<{ npub: string }>;
   forgetToken(): void;
   promoteDraft(options?: { onStatus?: (text: string) => void; onLog?: (text: string) => void }): Promise<{ cid?: string }>;
 }
 
 const ENGINE_PATH = '/wiki3/engine.js';
-const ENGINE_VERSION = '0.5.0';
+const ENGINE_VERSION = '0.6.0';
 
 let enginePromise: Promise<Engine> | null = null;
 

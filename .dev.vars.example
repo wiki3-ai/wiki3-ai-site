@@ -6,4 +6,8 @@
 # Signs the one-hour ticket the editor presents after Cloudflare consent. Both deployments
 # of a site must use the SAME value, or a ticket signed by one is refused by the other.
 #   openssl rand -hex 32
+#
+# Only needed for the Cloudflare-account route. A site locked to a Nostr key
+# (`SITE_PUBLISHERS = "nostr:npub1…"`) publishes without a ticket, and therefore without
+# this secret.
 TICKET_SECRET=

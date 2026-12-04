@@ -17,6 +17,7 @@ import { registerGitCommands } from './git-commands';
 import {
   openSetup,
   promoteDraftToLive,
+  publishingIdentity,
   publishSiteFromDrive,
   signIn,
   signOut,
@@ -36,6 +37,8 @@ export const SIGN_IN = 'wiki3:site:sign-in';
 export const SIGN_OUT = 'wiki3:site:sign-out';
 /** Create the OAuth client this site publishes with. */
 export const PUBLISHER_SETUP = 'wiki3:site:setup';
+/** Who publishes: a Cloudflare account, or a key this browser holds. */
+export const PUBLISHING_IDENTITY = 'wiki3:site:identity';
 /** Point the live site at the draft tree. The cheap, deliberate publish. */
 export const PROMOTE_DRAFT = 'wiki3:site:promote';
 /** Open these settings in the Settings Editor. */
@@ -182,14 +185,19 @@ const container = {
              * the notification's Sign in button is the user gesture that makes consent work.
              */
             const publishUnattended = async () => {
+              // A key signs in this tab with no popup, so publishing after a save needs no
+              // gesture for it. Only a fresh browser with neither credential has to be
+              // asked, and only once -- the answer is stored.
               const engine = await loadEngine().catch(() => null);
-              if (engine?.signedIn?.()) {
+              const key = await engine?.siteIdentity?.().catch(() => null);
+              if (engine?.signedIn?.() || key || !engine) {
                 await publish();
                 return;
               }
-              ui.notify('warning', 'Saved here. Sign in to publish this site.', [
+              ui.notify('warning', 'Saved here. Say how this site should be published.', [
+                { label: 'Publishing identity…', run: () => void publishingIdentity(ui) },
                 {
-                  label: 'Sign in',
+                  label: 'Sign in with Cloudflare',
                   run: () =>
                     void signIn(ui, { clientId: settings.clientId, accountId: settings.accountId }).then(
                       (ok) => (ok ? publish() : undefined),
@@ -245,6 +253,12 @@ const container = {
               execute: () => signOut(ui),
             });
 
+            app.commands.addCommand(PUBLISHING_IDENTITY, {
+              label: 'Publishing identity…',
+              caption: 'Publish with a key this browser holds, or see which identity the site accepts',
+              execute: () => publishingIdentity(ui).catch(() => undefined),
+            });
+
             app.commands.addCommand(PUBLISHER_SETUP, {
               label: 'Publisher setup…',
               caption: 'Create the OAuth client this site publishes with',
@@ -276,6 +290,7 @@ const container = {
               OPEN_SITE,
               SIGN_IN,
               SIGN_OUT,
+              PUBLISHING_IDENTITY,
               PUBLISHER_SETUP,
               PROMOTE_DRAFT,
               SITE_SETTINGS,
@@ -296,6 +311,7 @@ const container = {
                 menu.addItem({ type: 'separator' });
                 menu.addItem({ command: SIGN_IN });
                 menu.addItem({ command: SIGN_OUT });
+                menu.addItem({ command: PUBLISHING_IDENTITY });
                 menu.addItem({ type: 'separator' });
                 menu.addItem({ command: PROMOTE_DRAFT });
                 menu.addItem({ command: PUBLISHER_SETUP });

@@ -10,7 +10,16 @@
 // the Cloudflare relay, because api.cloudflare.com sends no CORS headers.
 
 import { memoryStore, openStore } from "./blobs.js";
-import { backup, forgetTicket, sessionTicket } from "./blossom.js";
+import {
+  backup,
+  currentIdentity,
+  exportLocalKey,
+  forgetLocalKey,
+  forgetTicket,
+  importLocalKey,
+  sessionTicket,
+  writeCredential,
+} from "./blossom.js";
 import { buildManifest, manifestTree, readerSource } from "./manifest.js";
 
 const AUTH_URL = "https://dash.cloudflare.com/oauth2/auth";
@@ -270,15 +279,15 @@ export async function ensureSession({ clientId, scopes, onStatus } = {}) {
  * copies one key. A site with no changes promotes as cheaply as one with a hundred pages.
  */
 export async function promoteDraft({ onStatus = () => {}, onLog = () => {} } = {}) {
-  const config = await loadConfig();
-  await ensureSession({ clientId: config.clientId, scopes: config.scopes, onStatus });
-  const ticket = await sessionTicket();
-  if (!ticket) throw new Error("Cloudflare sign-in did not produce a ticket, so the site cannot be updated.");
-
-  onStatus("Making the synced tree live…");
+  const credential = await writeCredential("publish");
+  onStatus(
+    credential.via === "ticket"
+      ? "Making the synced tree live…"
+      : `Making the synced tree live, signed by ${credential.npub}…`,
+  );
   const response = await fetch(`${location.origin}/site/promote`, {
     method: "POST",
-    headers: { authorization: `Ticket ${ticket}` },
+    headers: { authorization: credential.header },
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -295,6 +304,46 @@ export async function promoteDraft({ onStatus = () => {}, onLog = () => {} } = {
   }
   onLog(`published ${String(data.cid || "").slice(0, 12)} (promoted from the draft)`);
   return data;
+}
+
+// ---- the identity that publishes -------------------------------------------
+// A site can be locked to a Cloudflare account or to a Nostr key, and the editor has to be
+// able to say which one it would use, import a key someone already has, hand one back so it
+// can travel to another browser, and forget it.
+
+/** Who would sign a publish right now: `{source, pubkey, npub}`, or null. */
+export async function siteIdentity() {
+  return currentIdentity();
+}
+
+/** Use an existing key: an `nsec1…` or 64 hex characters. Returns its npub. */
+export async function importSiteKey(input) {
+  const npub = await importLocalKey(input);
+  forgetTicket();
+  return { npub };
+}
+
+/** The key this browser holds, as an nsec, so it can be used somewhere else. */
+export function exportSiteKey() {
+  return exportLocalKey();
+}
+
+/** Stop publishing with a key: forget it, and any ticket minted from a session. */
+export function forgetSiteKey() {
+  forgetLocalKey();
+  forgetTicket();
+}
+
+/**
+ * Make a key for this site.
+ *
+ * A key per site is the point: it is a credential the site's allow list names, not a
+ * person's identity, so it should not be the nsec someone signs Nostr notes with.
+ */
+export async function generateSiteKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return importSiteKey(hex);
 }
 
 // ---- Cloudflare API through the relay --------------------------------------
@@ -580,20 +629,30 @@ async function deployManifest({ site, tree, store, account, workerName, onStatus
   // authorised by the Cloudflare account that owns the site -- the only account that may
   // change it.
   if (target === "site") {
-    onStatus(`Making ${count} file(s) live…`);
-    const ticket = await sessionTicket(server);
-    if (!ticket) throw new Error("Cloudflare sign-in did not produce a ticket, so the site cannot be updated.");
+    // Cloudflare if this tab has a session, otherwise the Nostr key -- which is the only
+    // credential a site without an OAuth client has, and the one a self-hosted site is
+    // usually locked to. Both arrive as an `authorization` header the Worker verifies.
+    const credential = await writeCredential("publish");
+    onStatus(
+      credential.via === "ticket"
+        ? `Making ${count} file(s) live…`
+        : `Making ${count} file(s) live, signed by ${credential.npub}…`,
+    );
     // Whichever site this is being pointed at: the draft (the host the editor runs on) or
-    // the published one (wiki3.dev), promoted from here because this is where the drive is.
+    // the published one, named explicitly because that is where the drive is.
     const pointerQuery = pointer === "prod" || pointer === "draft" ? `?site=${pointer}` : "";
     const response = await fetch(`${location.origin}/site/current${pointerQuery}`, {
       method: "PUT",
-      headers: { authorization: `Ticket ${ticket}`, "content-type": "application/json" },
+      headers: { authorization: credential.header, "content-type": "application/json" },
       body: JSON.stringify({ cid }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(data.message || `the site refused the publish (${response.status})`);
+      const hint =
+        credential.via === "nostr" && response.status === 403
+          ? ` Add ${credential.npub} to SITE_PUBLISHERS on the Worker, or sign in with Cloudflare.`
+          : "";
+      throw new Error((data.message || `the site refused the publish (${response.status})`) + hint);
     }
     onLog?.(`site now serves ${cid.slice(0, 12)} (${count} path(s), ${result.uploaded} uploaded)`);
     return {

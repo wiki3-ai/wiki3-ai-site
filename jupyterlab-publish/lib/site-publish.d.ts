@@ -50,6 +50,16 @@ export declare function publishSiteFromDrive(options: PublishOptions): Promise<P
 export declare function promoteDraftToLive(ui: SiteUi): Promise<{
     cid?: string;
 } | null>;
+/**
+ * Who publishes, and how to change it.
+ *
+ * A site is locked either to a Cloudflare account or to a key, and the difference matters
+ * to the person publishing: the account works from any browser after a consent popup, and a
+ * key needs nothing from the server but its npub on the allow list. So this says which one
+ * is in force, and offers the moves that make sense from here -- bring a key, take it to
+ * another browser, or forget it.
+ */
+export declare function publishingIdentity(ui: SiteUi): Promise<void>;
 /** Sign in before anything needs to be published, so the first publish does not stall. */
 export declare function signIn(ui: SiteUi, options?: {
     clientId?: string;

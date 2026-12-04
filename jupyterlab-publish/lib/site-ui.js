@@ -121,6 +121,8 @@ function fallbackDialog(options) {
             link.style.cssText = 'display:block;margin:0 0 12px';
             box.append(link);
         }
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
         const close = document.createElement('button');
         close.type = 'button';
         close.className = 'jp-Dialog-button jp-mod-accept jp-mod-styled';
@@ -129,8 +131,8 @@ function fallbackDialog(options) {
             root.remove();
             resolve();
         };
-        close.style.cssText = 'margin-left:auto;display:block';
-        box.append(close);
+        row.append(close);
+        box.append(row);
         root.append(box);
         document.body.append(root);
         close.focus();
@@ -169,8 +171,11 @@ export function createSiteUi(services) {
         }
     };
     const say = async (options) => {
-        if (!showDialog || !Dialog)
-            return fallbackDialog(options);
+        const actions = options.actions || [];
+        if (!showDialog || !Dialog) {
+            await fallbackDialog(options);
+            return;
+        }
         const body = document.createElement('div');
         const text = document.createElement('p');
         text.style.cssText = 'margin:0 0 10px;max-width:38rem;white-space:pre-wrap';
@@ -184,11 +189,27 @@ export function createSiteUi(services) {
             link.rel = 'noopener';
             body.append(link);
         }
-        await showDialog({
-            title: options.title,
-            body,
-            buttons: [Dialog.okButton({ label: 'Close' })],
-        });
+        const buttons = actions.length
+            ? [
+                ...actions.map((action) => Dialog.createButton({ label: action.label })),
+                Dialog.cancelButton({ label: 'Close' }),
+            ]
+            : [Dialog.okButton({ label: 'Close' })];
+        const result = await showDialog({ title: options.title, body: new Widget({ node: body }), buttons });
+        // The button that was pressed is the answer; the dialog is gone by the time it acts.
+        actions.find((action) => action.label === result.button.label)?.run();
+    };
+    const askText = async (options) => {
+        if (apputils?.InputDialog?.getText && Dialog) {
+            const result = await apputils.InputDialog.getText({
+                title: options.title,
+                body: options.body,
+                placeholder: options.placeholder || '',
+                buttons: [Dialog.cancelButton(), Dialog.okButton({ label: options.accept || 'OK' })],
+            });
+            return result.button.accept ? String(result.value ?? '') : null;
+        }
+        return window.prompt(options.body, '');
     };
     const ask = async (options) => {
         if (!showDialog || !Dialog) {
@@ -200,7 +221,7 @@ export function createSiteUi(services) {
         body.textContent = options.body;
         const result = await showDialog({
             title: options.title,
-            body,
+            body: new Widget({ node: body }),
             buttons: [
                 Dialog.cancelButton({ label: options.reject || 'Cancel' }),
                 Dialog.okButton({ label: options.accept }),
@@ -267,6 +288,7 @@ export function createSiteUi(services) {
         notify,
         ask,
         say,
+        askText,
         preview,
     };
 }

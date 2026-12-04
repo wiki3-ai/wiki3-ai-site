@@ -128,12 +128,17 @@ export async function publishSiteFromDrive(options: PublishOptions): Promise<Pub
     const message = String((error as Error)?.message || error);
     console.error('[wiki3 publish]', error);
     ui.set({ phase: 'failed', label: 'Publish failed', detail: message });
+    // The two failures people actually hit are "who are you" and "the site does not know
+    // you", so the notification offers exactly those two repairs.
+    const refused = /publishers|may not publish|Publishing identity|npub|not allowed/i.test(message);
+    const setup = /\b(client|oauth|session|ticket)\b/i.test(message);
     ui.notify('error', `Publishing failed: ${message}`, [
       { label: 'Try again', run: () => void publishSiteFromDrive(options).catch(() => undefined) },
-      // Failures that are not about the network are almost all about the sign-in client.
-      /\b(client|oauth|session|ticket|401|403|503)\b/i.test(message)
-        ? { label: 'Publisher setup', run: () => window.open('/wiki3/setup', '_blank', 'noopener') }
-        : { label: 'Details in console', run: () => console.error(error) },
+      refused
+        ? { label: 'Publishing identity…', run: () => void publishingIdentity(ui).catch(() => undefined) }
+        : setup
+          ? { label: 'Publisher setup', run: () => window.open('/wiki3/setup', '_blank', 'noopener') }
+          : { label: 'Details in console', run: () => console.error(error) },
     ]);
     throw error;
   }
@@ -162,6 +167,102 @@ export async function promoteDraftToLive(ui: SiteUi): Promise<{ cid?: string } |
     ui.set({ phase: 'failed', label: 'Promotion failed', detail: message });
     ui.notify('error', `Could not promote the draft: ${message}`);
     throw error;
+  }
+}
+
+/**
+ * Who publishes, and how to change it.
+ *
+ * A site is locked either to a Cloudflare account or to a key, and the difference matters
+ * to the person publishing: the account works from any browser after a consent popup, and a
+ * key needs nothing from the server but its npub on the allow list. So this says which one
+ * is in force, and offers the moves that make sense from here -- bring a key, take it to
+ * another browser, or forget it.
+ */
+export async function publishingIdentity(ui: SiteUi): Promise<void> {
+  const engine = await loadEngine();
+  const identity = await engine.siteIdentity().catch(() => null);
+  const signedIn = Boolean(engine.signedIn?.());
+
+  const cloud = signedIn ? 'your Cloudflare account' : null;
+  const key = identity ? `the key ${identity.npub}` : null;
+  const now = [cloud, key].filter(Boolean);
+
+  const where = now.length
+    ? `Published by ${now.join(' and ')}.`
+    : 'No identity yet: a key is made the first time you publish.';
+
+  await ui.say({
+    title: 'Publishing identity',
+    body:
+      `${where}\n\n` +
+      'A key is a credential for this site, not your Nostr identity: give a site its own, and ' +
+      'keep it somewhere safe. Add its npub to SITE_PUBLISHERS on the Worker to allow it, or set ' +
+      'SITE_PUBLISHERS to "cf:<account id>" to allow a Cloudflare account instead.',
+    actions: [
+      {
+        label: identity ? 'Use a different key…' : 'Use a key…',
+        run: () => void chooseKey(ui).catch(() => undefined),
+      },
+      ...(identity
+        ? [
+            {
+              label: 'Show the key…',
+              run: () => {
+                const exported = engine.exportSiteKey?.();
+                void ui.say({
+                  title: 'The key this browser publishes with',
+                  body: exported
+                    ? `${exported}\n\nKeep it with the site's other secrets. Anyone who has it can publish here.`
+                    : 'This browser has no key of its own: a NIP-07 extension is signing.',
+                });
+              },
+            },
+            {
+              label: 'Forget it',
+              run: () => {
+                engine.forgetSiteKey?.();
+                ui.set({ phase: 'signed-out', label: 'Site', detail: 'No publishing key in this browser' });
+                ui.notify('info', 'Forgotten. The next publish makes a new key, which the site will refuse until its npub is allowed.');
+              },
+            },
+          ]
+        : []),
+    ],
+  });
+}
+
+/** Paste a key someone already has, or make one here. */
+async function chooseKey(ui: SiteUi): Promise<void> {
+  const engine = await loadEngine();
+  const pasted = await ui.askText({
+    title: 'Use a key',
+    body:
+      'Paste an nsec (or 64 hex characters) to publish with a key you already have, or leave it ' +
+      'empty and one is generated here.',
+    // The placeholder carries the instruction too: an input dialog may drop the body.
+    placeholder: 'nsec1… (leave empty to generate one)',
+    accept: 'Use it',
+  });
+  if (pasted === null) return;
+
+  try {
+    const result = pasted.trim()
+      ? await engine.importSiteKey(pasted.trim())
+      : await engine.generateSiteKey();
+    const npub = result?.npub || '';
+    const exported = engine.exportSiteKey?.();
+    ui.set({ phase: 'ready', label: 'Site', detail: `Publishing key ${npub}` });
+    await ui.say({
+      title: pasted.trim() ? 'Key accepted' : 'Key generated',
+      body:
+        `${npub}\n\n` +
+        'Add the npub to SITE_PUBLISHERS on the Worker (`nostr:<npub>`) so this site accepts it. ' +
+        'Until then a publish is refused.' +
+        (exported ? `\n\nThe key itself, if you want it on another browser:\n${exported}` : ''),
+    });
+  } catch (error) {
+    ui.notify('error', `That key could not be used: ${(error as Error)?.message || error}`);
   }
 }
 

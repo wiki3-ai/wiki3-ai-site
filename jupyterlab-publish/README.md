@@ -14,7 +14,7 @@ not enough, and all of it is where JupyterLab already puts that kind of thing:
 | where | what |
 | --- | --- |
 | status bar, right | `Site` — up to date, *n* pages to publish, publishing, or failed. Click to publish now. |
-| **Site** menu | Publish the site · Preview the site · Open the published site · Sign in / Sign out · Promote the draft to live · Publisher setup · Site publishing settings |
+| **Site** menu | Publish the site · Preview the site · Open the published site · Sign in / Sign out · **Publishing identity…** · Promote the draft to live · Publisher setup · Site publishing settings |
 | Command Palette → **Site** | the same commands |
 | notification centre | results and failures, with the action that fixes them |
 | Settings → **Site publishing** | `autoPublish`, `publishDelay`, `target`, `clientId`, `accountId`, `showDetails` |
@@ -44,6 +44,20 @@ save ──► site-render.ts ──► site-cache.ts (OPFS, by hash) ──► 
   `@lumino/widgets` and `IStatusBar` from the federation scope; bundling a second copy of
   `apputils` would mean two token identities, and a dialog opened against the wrong one never
   appears.
+
+### Two credentials, one publish path
+
+A write is authorised either by a Cloudflare ticket (minted from a session, so it works from
+any browser after consent) or by a **Nostr key** signing the action — `t=publish` for the
+pointer, `t=upload` for blobs. `writeCredential()` in `browser-origin/public/blossom.js`
+prefers the ticket and falls back to the key, which is what makes a site with no OAuth client
+and no `TICKET_SECRET` publishable: the Worker only has to have the key's `npub` in
+`SITE_PUBLISHERS`. The key can come from a NIP-07 extension, an `nsec` someone pastes, or one
+generated here (`npub`/`nsec` are bech32, NIP-19).
+
+`npm run check:nostr [host]` signs a `publish` for a throwaway key and expects the Worker to
+refuse it — a 403 from the publisher list proves the event verified, which is the part that
+is easy to get wrong. It needs `@noble/curves` (`npm i --no-save @noble/curves@2`).
 
 ### Promotion is not a publish
 

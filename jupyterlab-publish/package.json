@@ -21,7 +21,8 @@
     "test": "npm run build:ts && node test/site-render.mjs && node test/site-ux.mjs",
     "clean": "rm -rf lib dist labextension",
     "watch": "tsc --watch",
-    "build:schema": "mkdir -p dist/schemas/@wiki3-ai/jupyterlab-publish && cp schema/*.json dist/schemas/@wiki3-ai/jupyterlab-publish/"
+    "build:schema": "mkdir -p dist/schemas/@wiki3-ai/jupyterlab-publish && cp schema/*.json dist/schemas/@wiki3-ai/jupyterlab-publish/",
+    "check:nostr": "node scripts/check-nostr-publish.mjs"
   },
   "repository": {
     "type": "git",

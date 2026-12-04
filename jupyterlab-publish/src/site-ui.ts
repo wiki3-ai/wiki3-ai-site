@@ -39,8 +39,23 @@ export interface SiteUi {
   notify(level: 'info' | 'success' | 'warning' | 'error', message: string, actions?: NoticeAction[]): void;
   /** A question that needs an answer. Resolves false when dismissed. */
   ask(options: { title: string; body: string; accept: string; reject?: string }): Promise<boolean>;
-  /** Something to read, with an optional link. */
-  say(options: { title: string; body: string; link?: { href: string; text: string } }): Promise<void>;
+  /**
+   * Something to read, with an optional link, and optional follow-up buttons. `say`
+   * resolves after the dialog closes; a clicked action runs once it has.
+   */
+  say(options: {
+    title: string;
+    body: string;
+    link?: { href: string; text: string };
+    actions?: NoticeAction[];
+  }): Promise<void>;
+  /** One line of text from the person. Resolves null when they cancel. */
+  askText(options: {
+    title: string;
+    body: string;
+    placeholder?: string;
+    accept?: string;
+  }): Promise<string | null>;
   /** Look at rendered pages without publishing anything. */
   preview(options: { title: string; pages: PreviewPage[] }): void;
 }
@@ -143,7 +158,12 @@ function statusItem(services: Services): { node: HTMLElement; set(patch: Partial
  * Kept deliberately tiny and themed with JupyterLab's variables: it is a fallback, not a
  * second design.
  */
-function fallbackDialog(options: { title: string; body: string; link?: { href: string; text: string } }): Promise<void> {
+function fallbackDialog(options: {
+  title: string;
+  body: string;
+  link?: { href: string; text: string };
+  actions?: NoticeAction[];
+}): Promise<void> {
   return new Promise((resolve) => {
     const root = document.createElement('div');
     root.style.cssText =
@@ -167,6 +187,8 @@ function fallbackDialog(options: { title: string; body: string; link?: { href: s
       link.style.cssText = 'display:block;margin:0 0 12px';
       box.append(link);
     }
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'jp-Dialog-button jp-mod-accept jp-mod-styled';
@@ -175,8 +197,8 @@ function fallbackDialog(options: { title: string; body: string; link?: { href: s
       root.remove();
       resolve();
     };
-    close.style.cssText = 'margin-left:auto;display:block';
-    box.append(close);
+    row.append(close);
+    box.append(row);
     root.append(box);
     document.body.append(root);
     close.focus();
@@ -216,7 +238,11 @@ export function createSiteUi(services: Services): SiteUi {
   };
 
   const say: SiteUi['say'] = async (options) => {
-    if (!showDialog || !Dialog) return fallbackDialog(options);
+    const actions = options.actions || [];
+    if (!showDialog || !Dialog) {
+      await fallbackDialog(options);
+      return;
+    }
     const body = document.createElement('div');
     const text = document.createElement('p');
     text.style.cssText = 'margin:0 0 10px;max-width:38rem;white-space:pre-wrap';
@@ -230,11 +256,28 @@ export function createSiteUi(services: Services): SiteUi {
       link.rel = 'noopener';
       body.append(link);
     }
-    await showDialog({
-      title: options.title,
-      body,
-      buttons: [Dialog.okButton({ label: 'Close' })],
-    });
+    const buttons = actions.length
+      ? [
+          ...actions.map((action) => Dialog.createButton({ label: action.label })),
+          Dialog.cancelButton({ label: 'Close' }),
+        ]
+      : [Dialog.okButton({ label: 'Close' })];
+    const result = await showDialog({ title: options.title, body: new Widget({ node: body }), buttons });
+    // The button that was pressed is the answer; the dialog is gone by the time it acts.
+    actions.find((action) => action.label === result.button.label)?.run();
+  };
+
+  const askText: SiteUi['askText'] = async (options) => {
+    if (apputils?.InputDialog?.getText && Dialog) {
+      const result = await apputils.InputDialog.getText({
+        title: options.title,
+        body: options.body,
+        placeholder: options.placeholder || '',
+        buttons: [Dialog.cancelButton(), Dialog.okButton({ label: options.accept || 'OK' })],
+      });
+      return result.button.accept ? String(result.value ?? '') : null;
+    }
+    return window.prompt(options.body, '');
   };
 
   const ask: SiteUi['ask'] = async (options) => {
@@ -247,7 +290,7 @@ export function createSiteUi(services: Services): SiteUi {
     body.textContent = options.body;
     const result = await showDialog({
       title: options.title,
-      body,
+      body: new Widget({ node: body }),
       buttons: [
         Dialog.cancelButton({ label: options.reject || 'Cancel' }),
         Dialog.okButton({ label: options.accept }),
@@ -322,6 +365,7 @@ export function createSiteUi(services: Services): SiteUi {
     notify,
     ask,
     say,
+    askText,
     preview,
   };
 }

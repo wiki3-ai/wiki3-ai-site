@@ -77,6 +77,149 @@ export function forgetLocalKey() {
   localStorage.removeItem(KEY_SLOT);
 }
 
+// ---- identities -------------------------------------------------------------
+//
+// Two credentials can write: a ticket minted from a Cloudflare session, and a Nostr key.
+// The ticket needs an OAuth client and a TICKET_SECRET on the server; the key needs
+// neither, which is why a site can be locked to a key instead. So the key has to be
+// something a person can bring with them -- an nsec they already have, or one generated
+// here and carried to the next browser -- and something they can read back.
+
+// BIP-173 bech32, which is how NIP-19 spells npub/nsec. Small enough to live here, and
+// the alternative is another CDN dependency for two functions.
+const BECH32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+const BECH32_GEN = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+
+function polymod(values) {
+  let chk = 1;
+  for (const value of values) {
+    const top = chk >>> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ value;
+    for (let i = 0; i < 5; i += 1) if ((top >>> i) & 1) chk ^= BECH32_GEN[i];
+  }
+  return chk;
+}
+
+const hrpExpand = (hrp) =>
+  [...hrp].map((c) => c.charCodeAt(0) >> 5).concat([0], [...hrp].map((c) => c.charCodeAt(0) & 31));
+
+function convertBits(bytes, from, to, pad) {
+  let acc = 0;
+  let bits = 0;
+  const out = [];
+  for (const byte of bytes) {
+    acc = (acc << from) | byte;
+    bits += from;
+    while (bits >= to) {
+      bits -= to;
+      out.push((acc >>> bits) & ((1 << to) - 1));
+    }
+  }
+  if (pad && bits > 0) out.push((acc << (to - bits)) & ((1 << to) - 1));
+  return out;
+}
+
+function bech32Encode(hrp, bytes) {
+  const data = convertBits(bytes, 8, 5, true);
+  const check = polymod([...hrpExpand(hrp), ...data, 0, 0, 0, 0, 0, 0]) ^ 1;
+  const checksum = [0, 1, 2, 3, 4, 5].map((i) => (check >>> (5 * (5 - i))) & 31);
+  return `${hrp}1${[...data, ...checksum].map((d) => BECH32[d]).join("")}`;
+}
+
+function bech32Decode(text) {
+  const value = String(text || "").trim().toLowerCase();
+  const at = value.lastIndexOf("1");
+  if (at < 1 || at + 7 > value.length) return null;
+  const hrp = value.slice(0, at);
+  const data = [...value.slice(at + 1)].map((c) => BECH32.indexOf(c));
+  if (data.some((d) => d < 0)) return null;
+  if (polymod([...hrpExpand(hrp), ...data]) !== 1) return null;
+  return { hrp, bytes: Uint8Array.from(convertBits(data.slice(0, -6), 5, 8, false)) };
+}
+
+/** `npub1…` for a 64-character hex public key. */
+export function npubFor(pubkeyHex) {
+  return bech32Encode("npub", hexToBytes(pubkeyHex));
+}
+
+/** `nsec1…` for a 64-character hex secret key. */
+export function nsecFor(secretHex) {
+  return bech32Encode("nsec", hexToBytes(secretHex));
+}
+
+/**
+ * A secret key from whatever the person pasted: an `nsec1…`, or the bare hex.
+ *
+ * Returns null rather than throwing so a form can say "that is not a key" without a
+ * try/catch around every call.
+ */
+export function secretFromInput(input) {
+  const text = String(input || "").trim();
+  if (/^[0-9a-f]{64}$/i.test(text)) return text.toLowerCase();
+  if (/^nsec1/i.test(text)) {
+    const decoded = bech32Decode(text);
+    if (decoded?.hrp === "nsec" && decoded.bytes.length === 32) return bytesToHex(decoded.bytes);
+  }
+  return null;
+}
+
+/** Store a key this browser will sign with. Returns its npub. */
+export async function importLocalKey(input) {
+  const secret = secretFromInput(input);
+  if (!secret) throw new Error("that is not an nsec or a 64-character hex secret key");
+  localStorage.setItem(KEY_SLOT, secret);
+  const { getPublicKey } = await schnorr();
+  return npubFor(bytesToHex(getPublicKey(hexToBytes(secret))));
+}
+
+/** The key this browser would sign with, as an nsec, so it can be used somewhere else. */
+export function exportLocalKey() {
+  const secret = localStorage.getItem(KEY_SLOT);
+  return secret ? nsecFor(secret) : null;
+}
+
+/**
+ * Who would sign a write right now, without creating a key as a side effect.
+ *
+ * `null` means there is nothing to sign with yet: no extension, and nothing imported or
+ * generated. A site can be published from this state -- a key is generated on demand --
+ * but the person should be told which one it will be before their first publish.
+ */
+export async function currentIdentity() {
+  if (window.nostr?.signEvent && window.nostr.getPublicKey) {
+    try {
+      const pubkey = await window.nostr.getPublicKey();
+      if (pubkey) return { source: "extension", pubkey, npub: npubFor(pubkey) };
+    } catch {
+      // Extension present but locked; fall through to the key this browser holds.
+    }
+  }
+  const secret = localStorage.getItem(KEY_SLOT);
+  if (!secret) return null;
+  const { getPublicKey } = await schnorr();
+  const pubkey = bytesToHex(getPublicKey(hexToBytes(secret)));
+  return { source: "local", pubkey, npub: npubFor(pubkey) };
+}
+
+/**
+ * The credential for a write that is not about one blob: `publish`, `allow`, and friends.
+ *
+ * Cloudflare first -- that identity works from any browser and any device -- and the
+ * Nostr key when there is no session, which is the only credential a site without an
+ * OAuth client has.
+ */
+export async function writeCredential(action) {
+  const ticket = await sessionTicket().catch(() => null);
+  if (ticket) return { header: `Ticket ${ticket}`, via: "ticket", identity: "cloudflare" };
+  const signer = await getSigner();
+  return {
+    header: await authoriseAction(signer, action),
+    via: "nostr",
+    identity: `nostr:${signer.pubkey}`,
+    npub: npubFor(signer.pubkey),
+  };
+}
+
 // publish.js keeps the Cloudflare access token here after consent; a ticket minted
 // from it is what lets a user pick up on another browser without a local key.
 const CF_TOKEN_SLOT = "wiki3.publish.token";
@@ -135,8 +278,9 @@ const authorised = (signer, hash, action) =>
     content: action === "upload" ? "Upload" : "Delete",
   }).then((event) => `Nostr ${base64url(JSON.stringify(event))}`);
 
-// A signed event that carries no blob hash, for actions about the server itself.
-const authoriseServer = (signer, action) =>
+// A signed event that carries no blob hash: for actions about the site itself rather
+// than one blob (`publish` for the pointer, `allow` for the write allow-list).
+const authoriseAction = (signer, action) =>
   signer.sign({
     kind: 24242,
     created_at: Math.floor(Date.now() / 1000),
@@ -162,7 +306,7 @@ export async function lockServer({ server = "/blossom", signer } = {}) {
   const who = signer || (await getSigner());
   const res = await fetch(`${base}/allow`, {
     method: "POST",
-    headers: { authorization: await authoriseServer(who, "allow") },
+    headers: { authorization: await authoriseAction(who, "allow") },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message || `could not lock the server (${res.status})`);

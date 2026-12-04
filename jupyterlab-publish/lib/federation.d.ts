@@ -23,6 +23,8 @@ export declare const SIGN_IN = "wiki3:site:sign-in";
 export declare const SIGN_OUT = "wiki3:site:sign-out";
 /** Create the OAuth client this site publishes with. */
 export declare const PUBLISHER_SETUP = "wiki3:site:setup";
+/** Who publishes: a Cloudflare account, or a key this browser holds. */
+export declare const PUBLISHING_IDENTITY = "wiki3:site:identity";
 /** Point the live site at the draft tree. The cheap, deliberate publish. */
 export declare const PROMOTE_DRAFT = "wiki3:site:promote";
 /** Open these settings in the Settings Editor. */

@@ -39,7 +39,10 @@ export interface SiteUi {
         accept: string;
         reject?: string;
     }): Promise<boolean>;
-    /** Something to read, with an optional link. */
+    /**
+     * Something to read, with an optional link, and optional follow-up buttons. `say`
+     * resolves after the dialog closes; a clicked action runs once it has.
+     */
     say(options: {
         title: string;
         body: string;
@@ -47,7 +50,15 @@ export interface SiteUi {
             href: string;
             text: string;
         };
+        actions?: NoticeAction[];
     }): Promise<void>;
+    /** One line of text from the person. Resolves null when they cancel. */
+    askText(options: {
+        title: string;
+        body: string;
+        placeholder?: string;
+        accept?: string;
+    }): Promise<string | null>;
     /** Look at rendered pages without publishing anything. */
     preview(options: {
         title: string;

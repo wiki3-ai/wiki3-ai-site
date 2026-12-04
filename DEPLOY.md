@@ -33,26 +33,50 @@ with this site's notebooks in it, and a working editor at `/lab`.
 
 ## Your first publish
 
-Open `https://<your-worker>.workers.dev/lab`, edit a notebook, and save. The status bar
-(bottom right, `Site`) says how much is waiting; to actually publish you need to connect the
-site to your account, once:
+Open `https://<your-worker>.workers.dev/lab`, edit a notebook, save. The status bar (bottom
+right, `Site`) says how much is waiting. One thing stands between that and the site: the
+Worker has to know *who* is allowed to publish. There are two answers.
 
-1. **Site → Sign in to Cloudflare** (or press *Sign in* on the notification a save raises).
-   Consent opens in a popup and lasts for this tab.
-2. If no OAuth client exists yet, the editor says so and offers **Publisher setup**. That
-   page needs a Cloudflare API token with **Account → OAuth Clients → Edit**; it creates the
-   client, stores its public id in your browser, and creates nothing else. It is the one step
-   that involves an API token, because Cloudflare needs an account-level role that a browser
-   session cannot grant.
-3. Publish. The first successful publish **claims the site** for your Cloudflare account: the
-   Worker records your identity as `__site/owner.json` in the bucket and refuses anyone else
-   from then on.
+### A key you hold — nothing else to create
 
-After that, saving a notebook publishes it. Sign-in is per tab, so a fresh tab asks once.
+**Site → Publishing identity… → Use a key…**, and either paste an `nsec` you already have or
+leave the field empty to generate one. The dialog shows the `npub`; add it to the Worker:
 
-If you would rather fix the owner before the site is ever public, set `SITE_PUBLISHERS` to
-`cf:<your account id>` as a Worker variable — `npx wrangler whoami` prints it — and the claim
-step is skipped.
+```
+SITE_PUBLISHERS = "nostr:npub1…"
+```
+
+That is the whole setup: no OAuth client, no API token, no `TICKET_SECRET`. Publishing then
+works from this browser with no popup, because the key signs each write here.
+
+Keep the key somewhere else too (**Publishing identity… → Show the key…** gives you the
+`nsec`): it lives in this browser's storage, and it is the only way back in from another
+machine. Give a site its own key rather than using the one you sign Nostr notes with — it is
+a credential for this site, and a page on this origin can read what this origin stores.
+
+If you'd rather not pick a key at all, leave `SITE_PUBLISHERS` empty: the first publish
+claims the site for whatever identity makes it, recorded as `__site/owner.json` in the
+bucket. That is fine for a site whose URL nobody knows yet, and it is what the button
+deployment does by default.
+
+### Your Cloudflare account
+
+If you want the account identity instead — it works from any browser after one consent
+popup — leave `SITE_PUBLISHERS` as `cf:<your account id>` (`npx wrangler whoami` prints it)
+and:
+
+1. **Site → Sign in to Cloudflare.** Consent opens in a popup and lasts for this tab.
+2. If no OAuth client exists yet, the editor offers **Publisher setup**. That page needs a
+   Cloudflare API token with **Account → OAuth Clients → Edit**; it creates the client and
+   stores its public id in your browser. This is the one step that needs an API token,
+   because Cloudflare requires an account-level role that a browser session cannot grant.
+3. Publish. `TICKET_SECRET` — the value the button asked for — is what signs the ticket the
+   editor then presents.
+
+Both identities can be allowed at once: `SITE_PUBLISHERS = "cf:<account id>, nostr:npub1…"`.
+
+After the first successful publish, saving a notebook publishes it. Every failure says which
+of the two it is, and the notification offers the repair.
 
 ## Make it yours
 
@@ -106,7 +130,9 @@ storage and, unlike S3, no egress charge. R2 has to be enabled on the account on
 
 | symptom | cause |
 |---|---|
-| `the ticket request failed (503: TICKET_SECRET is not set on this server)` | the secret is missing on the Worker you are signed in to — set it, and the same value on both Workers if you run two |
+| `the ticket request failed (503: TICKET_SECRET is not set on this server)` | you are publishing with the Cloudflare account and the Worker has no secret — set one, or publish with a key instead (it needs no secret) |
+| `this site's publisher list does not include nostr:…` | the key's `npub` is not in `SITE_PUBLISHERS` — **Site → Publishing identity…** shows it, and the Worker var needs `nostr:<npub>` |
+| `this site was claimed by …` | the site recorded a different owner on its first publish; allow this identity too, or delete `__site/owner.json` to start again |
 | `this site has a published tree but no publisher on record` | the site was published before the claim existed; set `SITE_PUBLISHERS` |
 | The site shows the deployed pages, not your published ones | nothing has been published yet, or the publish failed — the status bar and the notification centre say which |
 | `error code: 1042` on every path | the Worker has both a zone route and `workers_dev = true`; split it in two, or turn one off |
