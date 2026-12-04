@@ -312,3 +312,71 @@ export async function history(depth = 10) {
   const { git, fs } = await repo();
   return git.log({ fs, dir: DIR, depth }).catch(() => []);
 }
+
+// ---- moving the repository to and from the blob store ----------------------
+// The site's git objects are ordinary blobs under /.git, so they ride the same transport
+// as the site itself. `pack.json` is the only index a second browser needs: it names each
+// object's blob hash, and a pull fetches just the ones whose hash is absent locally.
+
+const PACK_PATH = "/.git/pack.json";
+
+/** Describe the repository as blobs. Cheap: reads the store index, not the objects. */
+export async function packRepo() {
+  await store.settled();
+  const objects = store.list()
+    .filter((entry) => entry.path.startsWith("/.git/") && entry.path !== PACK_PATH && entry.hash)
+    .map((entry) => ({ path: entry.path, sha256: entry.hash, size: entry.size }));
+  const meta = lastCommit();
+  return {
+    version: 1,
+    branch: BRANCH,
+    head: meta?.oid ?? null,
+    generatedAt: new Date().toISOString(),
+    objects,
+  };
+}
+
+/**
+ * Write the pack index into the store, ready for the publish upload (which sends every
+ * blob the server is missing, this one included). Returns the pack's own hash so it can
+ * be recorded in the site manifest.
+ */
+export async function syncRepo() {
+  const pack = await packRepo();
+  const job = store.set(PACK_PATH, new TextEncoder().encode(JSON.stringify(pack)), "application/json");
+  const hash = await job;
+  await store.settled();
+  return { pack, hash };
+}
+
+/**
+ * Fetch a repository described by a pack hash, storing only the objects this browser
+ * does not already have. `blobs` is a base URL that serves `/blossom/<sha256>`.
+ */
+export async function pullRepo({ packSha, blobs, target = store } = {}) {
+  if (!/^[0-9a-f]{64}$/.test(packSha || "")) throw new Error("pullRepo needs the pack's sha256");
+  if (!blobs) throw new Error("pullRepo needs a blob server URL");
+
+  const base = String(blobs).replace(/\/+$/, "");
+  const readBlob = async (sha) => {
+    const response = await fetch(`${base}/${sha}`);
+    if (!response.ok) throw new Error(`blob ${sha.slice(0, 8)} answered ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  };
+
+  const pack = JSON.parse(new TextDecoder().decode(await readBlob(packSha)));
+  const local = new Map(target.list().map((entry) => [entry.path, entry.hash]));
+
+  const missing = pack.objects.filter((object) => local.get(object.path) !== object.sha256);
+  for (const object of missing) {
+    await target.set(object.path, await readBlob(object.sha256), "application/octet-stream");
+  }
+  await target.settled();
+
+  return {
+    head: pack.head,
+    total: pack.objects.length,
+    fetched: missing.length,
+    skipped: pack.objects.length - missing.length,
+  };
+}

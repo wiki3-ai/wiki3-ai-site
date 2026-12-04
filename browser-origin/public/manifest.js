@@ -8,13 +8,13 @@
 export const MANIFEST_VERSION = 1;
 
 // files: [{ path, type, data, hash }] from the content-addressed store.
-export function buildManifest(files, { publishedAt = new Date().toISOString(), commit = null } = {}) {
+export function buildManifest(files, { publishedAt = new Date().toISOString(), commit = null, repo = null } = {}) {
   const entries = {};
   for (const file of files) {
     if (!/^[0-9a-f]{64}$/.test(file.hash || "")) continue;
     entries[file.path] = { sha256: file.hash, size: file.data.length, type: file.type };
   }
-  return { version: MANIFEST_VERSION, publishedAt, commit, files: entries };
+  return { version: MANIFEST_VERSION, publishedAt, commit, repo, files: entries };
 }
 
 // The reader Worker. It knows no file contents, only where the blobs live, so the
@@ -26,6 +26,7 @@ const MANIFEST = ${JSON.stringify(manifest.files)};
 const BLOBS = ${JSON.stringify(String(blobs).replace(/\/+$/, ""))};
 const PUBLISHED_AT = ${JSON.stringify(publishedAt)};
 const COMMIT = ${JSON.stringify(commit)};
+const REPO = ${JSON.stringify(manifest.repo || null)};
 
 function pick(pathname) {
   let path = pathname;
@@ -39,7 +40,7 @@ export default {
     const path = decodeURIComponent(url.pathname);
 
     if (path === "/__manifest.json") {
-      return new Response(JSON.stringify({ publishedAt: PUBLISHED_AT, commit: COMMIT, files: MANIFEST }), {
+      return new Response(JSON.stringify({ publishedAt: PUBLISHED_AT, commit: COMMIT, repo: REPO, files: MANIFEST }), {
         headers: { "content-type": "application/json", "cache-control": "no-cache" },
       });
     }

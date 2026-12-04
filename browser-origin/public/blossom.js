@@ -171,33 +171,46 @@ export async function backup({ store, server = "/blossom", signer, onProgress, l
   let present = 0;
   const failures = [];
 
-  for (const [hash, info] of unique) {
-    onProgress?.({ done: uploaded + present, total: unique.size, hash });
-    try {
-      const head = await fetch(`${base}/${hash}`, { method: "HEAD" });
-      if (head.ok) {
-        present++;
-        continue;
+  // A publish of a fresh site is one HEAD+PUT per blob; doing that serially made a
+  // 30-file site take half a minute. Four in flight keeps the bucket from complaining
+  // while still finishing quickly.
+  const entries = [...unique];
+  let checked = 0;
+  let cursor = 0;
+
+  const send = async () => {
+    while (cursor < entries.length) {
+      const [hash, info] = entries[cursor++];
+      checked++;
+      onProgress?.({ done: checked, total: entries.length, hash });
+      try {
+        const head = await fetch(`${base}/${hash}`, { method: "HEAD" });
+        if (head.ok) {
+          present++;
+          continue;
+        }
+        const bytes = await store.read(hash);
+        if (!bytes) {
+          failures.push([hash, "not in local storage"]);
+          continue;
+        }
+        const response = await fetch(`${base}/upload`, {
+          method: "PUT",
+          headers: {
+            authorization: ticket ? `Ticket ${ticket}` : await authorised(who, hash, "upload"),
+            "content-type": info.type || "application/octet-stream",
+          },
+          body: bytes,
+        });
+        if (response.ok) uploaded++;
+        else failures.push([hash, `${response.status} ${(await response.text()).slice(0, 120)}`]);
+      } catch (e) {
+        failures.push([hash, String(e)]);
       }
-      const bytes = await store.read(hash);
-      if (!bytes) {
-        failures.push([hash, "not in local storage"]);
-        continue;
-      }
-      const response = await fetch(`${base}/upload`, {
-        method: "PUT",
-        headers: {
-          authorization: ticket ? `Ticket ${ticket}` : await authorised(who, hash, "upload"),
-          "content-type": info.type || "application/octet-stream",
-        },
-        body: bytes,
-      });
-      if (response.ok) uploaded++;
-      else failures.push([hash, `${response.status} ${(await response.text()).slice(0, 120)}`]);
-    } catch (e) {
-      failures.push([hash, String(e)]);
     }
-  }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(4, entries.length) }, send));
 
   return { total: unique.size, uploaded, present, failures, pubkey: who.pubkey, source: who.source, locked };
 }

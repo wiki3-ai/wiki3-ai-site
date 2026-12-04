@@ -8,7 +8,7 @@
 import { snapshot, storeStats, store } from "./origin.js";
 import { backup } from "./blossom.js";
 import { buildManifest, readerSource } from "./manifest.js";
-import { commitSite, isPublishable } from "./gitrepo.js";
+import { commitSite, isPublishable, syncRepo } from "./gitrepo.js";
 
 const AUTH_URL = "https://dash.cloudflare.com/oauth2/auth";
 const RELAY = "/host/api";
@@ -357,9 +357,13 @@ async function deployManifest(files, account, workerName) {
 
   setStatus("Recording the commit…");
   let commit = null;
+  let repo = null;
   try {
     commit = await commitSite({ files: site, message: `Publish ${new Date().toISOString()}` });
-    log(`committed ${commit.oid.slice(0, 7)} (${commit.changed.length} change(s))`);
+    // The repository travels as blobs too, so another browser can pull it by hash.
+    const packed = await syncRepo();
+    repo = { pack: packed.hash, head: commit.oid, objects: packed.pack.objects.length };
+    log(`committed ${commit.oid.slice(0, 7)} (${commit.changed.length} change(s)), ${repo.objects} git object(s)`);
   } catch (error) {
     // A CDN outage should not stop a publish; the site just has no commit recorded.
     log(`no git commit: ${error.message || error}`);
@@ -382,7 +386,7 @@ async function deployManifest(files, account, workerName) {
     throw new Error("no public blob URL is configured (BLOB_PUBLIC_URL), so a published Worker could not read the blobs");
   }
 
-  const manifest = buildManifest(site, { commit: commit?.oid ?? null });
+  const manifest = buildManifest(site, { commit: commit?.oid ?? null, repo });
   setStatus(`Publishing ${site.length} file(s) as a manifest…`);
   await uploadScript(
     account,

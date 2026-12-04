@@ -1,7 +1,8 @@
 # Publishing wiki3.ai sites from the notebook
 
-Status: the seam and the notebook exporter exist; in-browser git is working on the
-control page. The round trip has not been run inside a JupyterLite build yet.
+Status: the seam, the notebook exporter and in-browser git (commit, pack, publish,
+lazy pull) work on the control page. Next: custom domains (wiki3.dev for testing), then
+the round trip inside a JupyterLite build.
 
 The goal is one button in wiki3.ai that turns the notebooks you are looking at into a
 static site, stored as content-addressed blobs, with a git history, and served from a
@@ -52,6 +53,12 @@ Two layers:
   server. Committing only writes files whose bytes changed (`statusMatrix` decides), and
   publishing records the commit id in the manifest, which the reader exposes as
   `x-site-commit` and `/__manifest.json`.
+
+  *Transport also implemented*: `syncRepo()` writes `/.git/pack.json` — the object list
+  with each blob's sha256 — and the publish upload sends it, so a second browser needs
+  one small file to know what exists. `pullRepo({packSha, blobs})` fetches only the
+  objects whose hash is absent locally; measured 19/19 fetched into an empty store, then
+  0 fetched / 19 skipped on the next pull.
 - **ngit / gitworkshop** for the relay: pushes go to a git server that speaks Nostr
   (GRASP), and the same events can announce the repo. Blobs referenced by a commit are
   uploaded to `/blossom` and announced, which is what makes `clone` work in another
@@ -89,6 +96,15 @@ not bytes.
    button does not need the control page.
 4. **git layer**: isomorphic-git working tree over the blob store (done locally),
    ngit/GRASP push, so a site has history and can be edited from two browsers.
-5. **Lazy clone**: fetch only blobs absent from the local index.
+5. **Lazy clone**: fetch only blobs absent from the local index. *Done at the repo level*
+   (`pullRepo`); the same comparison should drive restoring a site's pages.
+
+## Domains
+
+Published sites answer on `<worker>.<subdomain>.workers.dev`. The next step is mapping a
+site to a hostname, testing on **wiki3.dev**: attach a Workers custom domain
+(`PUT /accounts/{id}/workers/domains`, needs the zone id for `wiki3.dev`) after the
+script upload, and show the resulting URL instead of the workers.dev one. The relay needs
+zone lookup and the domain call; the OAuth client needs whatever scope that requires.
 
 Steps 1 and 3 are independent of 4; the reverse is not true, which is why git comes last.
