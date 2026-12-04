@@ -9,7 +9,7 @@
  */
 
 import { registerGitCommands } from './git-commands';
-import { publishSiteFromDrive } from './site-publish';
+import { promoteSiteToLive, publishSiteFromDrive } from './site-publish';
 import { watchNotebookSaves } from './save-publish';
 
 /** The command the site's Publish button runs, and the palette offers. */
@@ -120,18 +120,15 @@ const container = {
             });
             palette?.addItem({ command: PUBLISH_SITE, category: 'Wiki3' });
 
-            // Drafting happens on this host; readers get wiki3.dev. Promoting is a pointer
-            // change, so it costs one request -- the pages are already in the bucket.
+            // Drafting happens on this host; readers get wiki3.ai. Promoting is a pointer
+            // change, not another publish: the tree is already in the bucket, so this
+            // renders nothing and uploads nothing.
             app.commands.addCommand(PUBLISH_LIVE, {
-              label: 'Publish this site to wiki3.dev',
-              caption: 'Make the tree this browser holds the published site',
+              label: 'Publish this site to wiki3.ai',
+              caption: 'Make the tree this browser has synced the live site',
               isEnabled: () => true,
               execute: async () => {
-                await publishSiteFromDrive({
-                  contents: app.serviceManager.contents,
-                  pointer: 'prod',
-                  onSync: () => void app.commands.execute(PUBLISH_SITE),
-                }).catch(() => undefined);
+                await promoteSiteToLive().catch(() => undefined);
               },
             });
             palette?.addItem({ command: PUBLISH_LIVE, category: 'Wiki3' });

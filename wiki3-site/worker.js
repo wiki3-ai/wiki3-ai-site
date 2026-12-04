@@ -14,7 +14,13 @@ import originWorker, { publishApi } from "../browser-origin/worker.js";
 import { verifyEvent } from "../browser-origin/verify.js";
 import { BLOSSOM_PREFIX } from "../browser-origin/blossom.js";
 import { blossomRoute } from "../browser-origin/blossom-r2.js";
-import { currentPointer, publishPointer, serveContent, siteOf } from "./content.js";
+import {
+  currentPointer,
+  promotePointer,
+  publishPointer,
+  serveContent,
+  siteOf,
+} from "./content.js";
 
 // The OAuth popup lands here. Cloudflare redirects with `?code=…&state=…`, and the page
 // hands them to the window that opened it; nothing is stored.
@@ -256,6 +262,14 @@ export default {
       if (req.method === "PUT") return publishPointer(req, env, verifyEvent, site);
       return new Response("GET or PUT only\n", { status: 405, headers: { allow: "GET, PUT" } });
     }
+    // Promote the draft: one key copied, because the pages are already in the bucket.
+    if (url.pathname === "/site/promote") {
+      if (req.method !== "POST") {
+        return new Response("POST only\n", { status: 405, headers: { allow: "POST" } });
+      }
+      return promotePointer(req, env, verifyEvent);
+    }
+
     const published = await serveContent(req, env, url, siteOf(url));
     if (published) return published;
 

@@ -16,12 +16,13 @@ directory = "./docs"
 binding = "SITE"
 run_worker_first = true
 
+# Readers only; no workers.dev hostname and no cron (the drafting deployment sweeps).
+# Must sit at the top level -- below a [[table]] it would be read as a key of that table.
+workers_dev = false
+
 [[r2_buckets]]
 binding = "R2"
 bucket_name = "wiki3-blossom"
-
-# Readers only; no workers.dev hostname and no cron (the drafting deployment sweeps).
-workers_dev = false
 
 [[routes]]
 pattern = "wiki3.ai/*"

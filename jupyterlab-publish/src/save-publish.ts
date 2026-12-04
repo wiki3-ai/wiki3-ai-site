@@ -36,11 +36,23 @@ export type SiteTree = Record<string, TreeEntry>;
 // author saved yesterday are the pages a sync uploads today.
 
 let storePromise: Promise<SiteStore> | null = null;
+let enginePromise: Promise<any> | null = null;
+
+/** The publish engine, loaded once. */
+export function loadEngine(): Promise<any> {
+  if (!enginePromise) {
+    enginePromise = import(`${location.origin}/wiki3/engine.js?v=7`).catch((error: unknown) => {
+      enginePromise = null;
+      throw error;
+    });
+  }
+  return enginePromise;
+}
 
 export function siteStore(): Promise<SiteStore> {
   if (!storePromise) {
     storePromise = (async () => {
-      const engine: any = await import(`${location.origin}/wiki3/engine.js?v=6`);
+      const engine: any = await loadEngine();
       const store = await engine.openStore({ dir: 'wiki3-site' });
       console.log(`[wiki3 site] store: ${store.backend}`);
       return store as SiteStore;

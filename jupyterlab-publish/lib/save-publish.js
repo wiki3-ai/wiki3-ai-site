@@ -17,10 +17,21 @@ import { loadRecords, rendererIdentity, saveRecords, storeReader, } from './site
 // One store per origin, so "what the site is" survives a reload and a tab: the pages an
 // author saved yesterday are the pages a sync uploads today.
 let storePromise = null;
+let enginePromise = null;
+/** The publish engine, loaded once. */
+export function loadEngine() {
+    if (!enginePromise) {
+        enginePromise = import(`${location.origin}/wiki3/engine.js?v=7`).catch((error) => {
+            enginePromise = null;
+            throw error;
+        });
+    }
+    return enginePromise;
+}
 export function siteStore() {
     if (!storePromise) {
         storePromise = (async () => {
-            const engine = await import(`${location.origin}/wiki3/engine.js?v=6`);
+            const engine = await loadEngine();
             const store = await engine.openStore({ dir: 'wiki3-site' });
             console.log(`[wiki3 site] store: ${store.backend}`);
             return store;

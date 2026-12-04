@@ -209,6 +209,49 @@ export async function publishPointer(req, env, verify, site = "prod") {
   return json(200, pointer);
 }
 
+/**
+ * Make the published site point at the tree the draft already points at.
+ *
+ * This is the whole of "publish to wiki3.ai": no reading, no rendering, no upload. The
+ * draft pointer already names a tree that is in the bucket -- the editor put it there when
+ * it synced -- so promotion copies one key.
+ */
+export async function promotePointer(req, env, verify) {
+  const auth = await authorize(req, env, verify, { actions: ["publish"] });
+  if (!auth.ok) return json(auth.status, { message: auth.error });
+
+  const allowed = publishers(env);
+  if (!allowed.size) {
+    return json(403, { message: "this site has no publishers configured (SITE_PUBLISHERS)" });
+  }
+  if (!mayPublish(auth.identity, allowed)) {
+    return json(403, {
+      message: `this site belongs to another Cloudflare account; ${auth.identity} may not publish to it`,
+    });
+  }
+
+  const draft = await readPointer(env, "draft");
+  if (!draft) {
+    return json(404, { message: "nothing has been synced yet — sync from the editor first" });
+  }
+  if (!(await env.R2.get(draft.cid))) {
+    return json(404, { message: `the draft tree ${draft.cid} is not in the bucket` });
+  }
+
+  const pointer = {
+    cid: draft.cid,
+    publishedAt: new Date().toISOString(),
+    by: auth.identity,
+    from: "draft",
+  };
+  await env.R2.put(POINTERS.prod, JSON.stringify(pointer), {
+    httpMetadata: { contentType: "application/json" },
+  });
+  cache.delete("prod");
+
+  return json(200, pointer);
+}
+
 /** The pointer without the tree: what GET /site/current answers. */
 export async function currentPointer(env, site = "prod") {
   const pointer = await readPointer(env, site);

@@ -146,16 +146,41 @@ There is one build and two deployments, sharing one bucket:
 | host | what it serves | who writes it |
 |---|---|---|
 | `<worker>.workers.dev` | the **draft** (`__site/draft.json`) | a sync from the editor |
-| `wiki3.ai`, `www.wiki3.ai` | the **published** site (`__site/current.json`) | "Publish this site to wiki3.dev" |
+| `wiki3.ai`, `www.wiki3.ai` | the **published** site (`__site/current.json`) | "Publish this site to wiki3.ai" |
 
 The publish button only appears on the drafting host: a published host serves a drive of its
 own (the build's notebooks), so opening the editor there and publishing would put that copy
 live. The button names the drafting origin it found when the page was rendered.
 
 `content.js` decides from the hostname (`siteOf`), so a sync can only move the draft; making
-a tree live is a separate, explicit step. It costs one request: the blobs are content
-addressed and already in the bucket, so promotion is a pointer write, and the editor can do
-it from the drafting origin with `PUT /site/current?site=prod`.
+a tree live is a separate, explicit step.
+
+### Promotion is a pointer copy, not a publish
+
+"Publish to wiki3.ai" is `POST /site/promote`, and it does not render, read or upload
+anything:
+
+1. it authorises the caller (a Cloudflare ticket, or a signed request) and checks the
+   identity against `SITE_PUBLISHERS`;
+2. it reads `__site/draft.json` and checks that the tree it names is in the bucket;
+3. it writes `__site/current.json` with that cid.
+
+So the cost of going live is unrelated to the size of the site, and what goes live is exactly
+the tree that was reviewed in the draft — not whatever the drive happens to hold at the
+moment of publishing. A second press is a no-op write of the same cid.
+
+Two consequences worth keeping:
+
+* **The signing secret lives on the drafting Worker only.** `TICKET_SECRET` exists in
+  `wrangler.toml` and deliberately not in `wrangler.prod.toml`, so asking a published host to
+  sign a ticket returns 503 ("TICKET_SECRET is not set on this server"). That is not a broken
+  site, it is the wrong host; the engine turns that 503 into a sentence that says so. This is
+  also why promotion is *not* a `PUT /site/current?site=prod` from the reader's browser: a
+  promotion authorised on the drafting Worker works no matter which host the editor was
+  opened on, and the published Worker needs no secrets at all.
+* **The published host picks the change up within `TREE_TTL_MS`** (20 s), the in-isolate
+  cache of the live tree. Promotion clears the drafting origin's cache, not the published
+  Worker's.
 
 Deploy the two from the same tree:
 
@@ -200,10 +225,25 @@ drift.
    `wiki3:site:publish` command; the same command is in the palette so a site with no
    pages yet can still be published. Preview renders and shows the pages without
    publishing anything, so a publish that cannot finish still leaves something to read.
-2. **Publish from wiki3.ai itself**: its own OAuth client + redirect (`wiki3.ai`), so the
-   button does not need the control page. Permission is `SITE_PUBLISHERS` on the worker,
-   checked against the Cloudflare identity the ticket carries: only the account that owns
-   the site may change what it serves. *Done*, via `PUT /site/current`.
+2. **Publish from the editor, not the control page.** Permission is `SITE_PUBLISHERS` on
+   the worker, checked against the Cloudflare identity the ticket carries: only the account
+   that owns the site may change what it serves. *Done*, via `POST /site/promote` — a
+   pointer copy, so the published site is exactly the tree that was synced.
+
+### One OAuth client per host
+
+A client's redirect URI is the host it belongs to, so each host that runs the editor needs
+its own client:
+
+| host | callback |
+|---|---|
+| `wiki3-site-home.<subdomain>.workers.dev` | `https://wiki3-site-home.<subdomain>.workers.dev/host/oauth-callback` |
+| `wiki3.ai` | `https://wiki3.ai/host/oauth-callback` |
+
+Clients are created on `/wiki3/setup`, which names them after the host that created them
+(`Wiki3 Publish — wiki3.ai`) and, in the list, marks the one whose callback matches the page
+you are on. Before that they were all called "Wiki3 Publish", which is unhelpful once there
+are four of them: the callback URI is the only thing that tells them apart.
 3. **git layer**: isomorphic-git working tree over the blob store (done locally),
    ngit/GRASP push, so a site has history and can be edited from two browsers.
 4. **Lazy clone**: fetch only blobs absent from the local index. *Done at the repo level*

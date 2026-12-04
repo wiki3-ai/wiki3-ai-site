@@ -18,7 +18,7 @@
     "build": "npm run build:labextension",
     "build:prod": "npm run build:labextension && npm run copy:labextension && npm run build:renderer",
     "copy:labextension": "mkdir -p labextension && cp -r dist/* labextension/ && cp install.json labextension/",
-    "test": "npm run build:ts && node test/site-render.mjs",
+    "test": "npm run build:ts && node test/site-render.mjs && node test/site-promote.mjs",
     "clean": "rm -rf lib dist labextension",
     "watch": "tsc --watch"
   },

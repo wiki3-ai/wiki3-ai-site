@@ -12,7 +12,7 @@
 import { ContentsLike, RenderedSite, previewOf, renderSite } from './site-render';
 import { asPreview } from './site-chrome';
 import { rendererIdentitySource } from './renderer';
-import { clearPending, refreshSyncBadge, siteStore, storeWholeSite, treeFor } from './save-publish';
+import { clearPending, loadEngine, refreshSyncBadge, siteStore, storeWholeSite, treeFor } from './save-publish';
 import { loadRecords, rendererIdentity, saveRecords, storeReader } from './site-cache';
 import { Wiki3Result, publishFiles } from './wiki3-publish';
 
@@ -194,6 +194,36 @@ export interface PublishSiteOptions {
 export interface PublishSiteOutcome {
   site: RenderedSite;
   result?: Wiki3Result;
+}
+
+/**
+ * Make the published site serve the tree this browser last synced.
+ *
+ * Not a publish: the draft already points at a tree in the bucket, so this authorises one
+ * request and copies a pointer. Nothing is rendered, read or uploaded -- a promotion costs
+ * exactly one round trip, and a site with no changes is promoted as cheaply as one that has
+ * a hundred.
+ */
+export async function promoteSiteToLive(): Promise<{ cid?: string } | null> {
+  const ui = overlay('Publish to wiki3.ai');
+  try {
+    ui.setStatus('Making the synced tree live…');
+    const engine = await loadEngine();
+    const result = await engine.promoteDraft({
+      onStatus: ui.setStatus,
+      onLog: (text: string) => console.log('[wiki3 live]', text),
+    });
+
+    ui.setHeading('Published');
+    ui.setStatus('wiki3.ai now serves the tree you synced. Nothing was uploaded.');
+    ui.button('Close', ui.close, true).focus();
+    return result;
+  } catch (error) {
+    ui.setHeading('Publish failed');
+    ui.setStatus(`${(error as Error)?.message || error}`);
+    ui.button('Close', ui.close, true).focus();
+    return null;
+  }
 }
 
 /**

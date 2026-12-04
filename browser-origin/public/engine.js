@@ -244,6 +244,41 @@ export async function ensureSession({ clientId, scopes, onStatus } = {}) {
   return authorize({ clientId, scopes, onStatus });
 }
 
+/**
+ * Make the published site serve the tree this browser synced.
+ *
+ * A pointer move, not a publish. The draft pointer already names a tree in the bucket, so
+ * this renders nothing, reads nothing and uploads nothing -- it authorises one request and
+ * copies one key. A site with no changes promotes as cheaply as one with a hundred pages.
+ */
+export async function promoteDraft({ onStatus = () => {}, onLog = () => {} } = {}) {
+  const config = await loadConfig();
+  await ensureSession({ clientId: config.clientId, scopes: config.scopes, onStatus });
+  const ticket = await sessionTicket();
+  if (!ticket) throw new Error("Cloudflare sign-in did not produce a ticket, so the site cannot be updated.");
+
+  onStatus("Making the synced tree live…");
+  const response = await fetch(`${location.origin}/site/promote`, {
+    method: "POST",
+    headers: { authorization: `Ticket ${ticket}` },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    // The ticket endpoint -- like the one above -- lives on the drafting Worker, the only
+    // deployment that holds the signing secret. Asking elsewhere answers 503, which reads
+    // as a broken site rather than as "you are on the wrong host".
+    if (response.status === 503) {
+      throw new Error(
+        "This deployment cannot authorise a publish, so it is not the drafting site. " +
+          "Publish from the workers.dev URL: the live site serves the same tree, and promoting it costs nothing.",
+      );
+    }
+    throw new Error(data.message || `the site refused the promotion (${response.status})`);
+  }
+  onLog(`published ${String(data.cid || "").slice(0, 12)} (promoted from the draft)`);
+  return data;
+}
+
 // ---- Cloudflare API through the relay --------------------------------------
 // The token never goes to a third party: `/host/api/*` is this same Worker, which
 // forwards the call and stores nothing.

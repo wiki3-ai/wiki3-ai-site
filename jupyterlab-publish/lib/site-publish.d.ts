@@ -28,6 +28,17 @@ export interface PublishSiteOutcome {
     result?: Wiki3Result;
 }
 /**
+ * Make the published site serve the tree this browser last synced.
+ *
+ * Not a publish: the draft already points at a tree in the bucket, so this authorises one
+ * request and copies a pointer. Nothing is rendered, read or uploaded -- a promotion costs
+ * exactly one round trip, and a site with no changes is promoted as cheaply as one that has
+ * a hundred.
+ */
+export declare function promoteSiteToLive(): Promise<{
+    cid?: string;
+} | null>;
+/**
  * Bring the browser's copy of the site up to date, then send it to the site's account.
  *
  * The upload sends bytes that were already in the store -- `files: []` is not a trick, it

@@ -19,6 +19,8 @@ export interface TreeEntry {
     type: string;
 }
 export type SiteTree = Record<string, TreeEntry>;
+/** The publish engine, loaded once. */
+export declare function loadEngine(): Promise<any>;
 export declare function siteStore(): Promise<SiteStore>;
 /**
  * Write rendered files into the store. Every path replaced gets a new hash, so the store

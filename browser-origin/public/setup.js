@@ -72,7 +72,9 @@ $("create").addEventListener("click", async () => {
       method: "POST",
       headers: { ...auth, "content-type": "application/json" },
       body: JSON.stringify({
-        client_name: "Wiki3 Publish",
+        // The host is part of the name: four clients called "Wiki3 Publish" cannot be
+        // told apart later, and the callback URI is the one thing that distinguishes them.
+        client_name: `Wiki3 Publish — ${location.host}`,
         client_uri: origin,
         grant_types: ["authorization_code"],
         response_types: ["code"],
@@ -141,24 +143,58 @@ $("list-clients").addEventListener("click", async () => {
     }
 
     list.replaceChildren();
-    for (const client of clients) {
+    const inUse = String(saved.clientId || "");
+    // Newest first, and this host's client on top: the question being answered is
+    // "which of these four is the one for the site I am looking at".
+    const hostOf = (uri) => {
+      try {
+        return new URL(uri).host;
+      } catch {
+        return "";
+      }
+    };
+    const mine = (client) => (client.redirect_uris || []).some((uri) => uri === redirectUri);
+    const ordered = clients
+      .map((client, index) => ({ client, index }))
+      .sort((a, b) => Number(mine(b.client)) - Number(mine(a.client)) || a.index - b.index)
+      .map((entry) => entry.client);
+
+    for (const client of ordered) {
       const id = client.client_id || client.id;
-      const redirects = (client.redirect_uris || []).join(", ") || "(no redirect URIs)";
+      const redirects = client.redirect_uris || [];
+      const hosts = [...new Set(redirects.map(hostOf).filter(Boolean))];
       const row = document.createElement("p");
+      row.style.cssText = "margin:0 0 10px";
+      if (mine(client)) row.dataset.site = "this";
+
+      const label = document.createElement("strong");
+      label.textContent = mine(client) ? "This site" : hosts[0] || "Other site";
+      const name = document.createElement("span");
+      name.textContent = ` — ${client.client_name || "(unnamed)"} — `;
+      const code = document.createElement("code");
+      code.textContent = id;
+      const detail = document.createElement("span");
+      detail.style.opacity = "0.8";
+      detail.textContent = redirects.length
+        ? ` — callback: ${hosts.join(", ")}${mine(client) ? "" : " (not this host)"}`
+        : " — no callback URI, so it cannot be used";
+
       const pick = document.createElement("button");
       pick.type = "button";
-      pick.textContent = "Use this";
+      pick.textContent = id === inUse ? "In use" : "Use this";
+      pick.disabled = id === inUse;
       pick.addEventListener("click", () => {
         $("client-id").value = id;
         localStorage.setItem(STORE, JSON.stringify({ ...saved, clientId: id, accountId: account }));
         setStatus(`Saved ${client.client_name || id}. Publish can use it now.`);
       });
-      row.append(`${client.client_name || "(unnamed)"} — `, document.createElement("code"));
-      row.lastChild.textContent = id;
-      row.append(` — redirect: ${redirects} `, pick);
+
+      row.append(label, name, code, detail, document.createTextNode(" "), pick);
       list.append(row);
     }
-    setStatus(`Found ${clients.length} client(s). Use the one whose redirect is ${redirectUri}.`);
+    setStatus(
+      `Found ${clients.length} client(s). The one this host needs has the callback ${redirectUri}.`,
+    );
   } catch (e) {
     list.textContent = "";
     setStatus(String(e.message || e), true);
