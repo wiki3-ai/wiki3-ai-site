@@ -89,10 +89,21 @@ using Nostr clients, not the publish path, and it is one-way for the bucket.
 
 `public/manifest.js` turns the mounted site into `path -> {sha256, size, type}` and
 generates the Worker that serves it. The script contains no file contents, only where
-the blobs are (`<host>/blossom`), so its size does not depend on the site; the reader
-fetches a blob once, caches it at the edge (blobs are immutable and named by hash), and
-answers with the manifest's content type plus `x-published-at` and `x-blob-sha256`.
+the blobs are, so its size does not depend on the site; the reader fetches a blob once,
+caches it at the edge (blobs are immutable and named by hash), and answers with the
+manifest's content type plus `x-published-at` and `x-blob-sha256`.
 `/__manifest.json` on the published site dumps the index.
+
+**The reader cannot read from `/blossom` itself.** A Worker is not allowed to fetch
+another Worker on its own zone — the request comes back as `error code: 1042` — and the
+published site is a Worker too. So `BLOB_PUBLIC_URL` points at the bucket's public URL
+(`wrangler r2 bucket dev-url enable wiki3-blossom`, or a custom domain), and
+`GET /blossom` reports it. Publish fails over to inline files if that value is unset,
+because a published site whose blobs are unreachable is worse than a fat script.
+
+Public read access is acceptable here: every blob is content-addressed content of a
+public site, and writes still need a ticket. `_allow.json` is public information too
+(`GET /blossom/allow` already lists it).
 
 `test/manifest.mjs` runs the generated Worker with stubbed `fetch`/`caches`, so
 routing, cache reuse, 404/405/502 paths and the manifest endpoint are covered without

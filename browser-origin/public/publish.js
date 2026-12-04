@@ -359,13 +359,22 @@ async function deployManifest(files, account, workerName) {
     throw new Error(`blob upload failed for ${result.failures.length} file(s): ${result.failures[0][1]}`);
   }
 
+  // The published reader is a Worker, and a Worker may not fetch another Worker on its
+  // own zone (error 1042). So it reads blobs from the bucket's public URL instead.
+  const info = await fetch(`${server}`, { headers: { accept: "application/json" } })
+    .then((response) => response.json()).catch(() => ({}));
+  const blobs = info.blobs;
+  if (!blobs) {
+    throw new Error("no public blob URL is configured (BLOB_PUBLIC_URL), so a published Worker could not read the blobs");
+  }
+
   const manifest = buildManifest(files);
   setStatus(`Publishing ${files.length} file(s) as a manifest…`);
   await uploadScript(
     account,
     workerName,
     { main_module: "worker.js", compatibility_date: COMPAT_DATE },
-    readerSource({ manifest, blobs: server }),
+    readerSource({ manifest, blobs }),
   );
   return { mode: "manifest", uploaded: result.uploaded, blobs: manifest };
 }

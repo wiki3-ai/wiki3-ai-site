@@ -19,6 +19,9 @@ export async function blossomRoute(req, env, ctx, url, verify) {
         server: "wiki3-blossom",
         version: "1.0.0",
         supported_buds: [1, 2, 6, 11, 12],
+        // Where published sites should read bytes from: a Worker cannot fetch another
+        // Worker on the same zone, so this is the bucket's public URL, not /blossom.
+        blobs: env.BLOB_PUBLIC_URL || null,
       });
     }
     if (rest === "/ticket") {
@@ -104,14 +107,42 @@ async function upload(req, env, ctx, verify) {
   return json(200, descriptor(req, auth.hash, object?.size ?? 0, type, Math.floor(Date.now() / 1000)));
 }
 
-async function get(req, env, ctx, hash) {
-  // Only pass `range` when the client asked for one; otherwise R2 reports a range
-  // spanning the whole object and every response would be a 206.
-  const wanted = req.headers.has("range");
-  const options = { onlyIf: req.headers };
-  if (wanted) options.range = req.headers;
+// `bytes=a-b`, `bytes=a-`, `bytes=-n`. R2 wants {offset, length}, and handing it the
+// raw header (as some implementations do) throws on an open-ended range.
+function parseRange(value, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(String(value || "").trim());
+  if (!match) return null;
+  const [, startRaw, endRaw] = match;
+  if (!startRaw && !endRaw) return null;
 
-  const object = await env.R2.get(hash, options);
+  if (!startRaw) {
+    const suffix = Number(endRaw);
+    if (!suffix) return null;
+    return { offset: Math.max(0, size - suffix), length: Math.min(suffix, size) };
+  }
+  const offset = Number(startRaw);
+  const end = endRaw ? Number(endRaw) : size - 1;
+  if (!Number.isFinite(offset) || offset >= size) return null;
+  return { offset, length: Math.min(end, size - 1) - offset + 1 };
+}
+
+async function get(req, env, ctx, hash) {
+  const wanted = req.headers.get("range");
+  // A range needs the object size, so peek at the metadata first rather than letting
+  // R2 guess from the header.
+  let object;
+  if (wanted) {
+    const meta = await env.R2.head(hash);
+    if (meta === null) return text(404, "not found\n");
+    const range = parseRange(wanted, meta.size);
+    if (!range) {
+      return text(416, "range not satisfiable\n", { "content-range": `bytes */${meta.size}` });
+    }
+    object = await env.R2.get(hash, { range, onlyIf: req.headers });
+  } else {
+    object = await env.R2.get(hash, { onlyIf: req.headers });
+  }
+
   if (object === null) return text(404, "not found\n");
   if (!("body" in object)) return new Response(null, { status: 304, headers: headers() });
   if (isExpired(object)) {
@@ -128,7 +159,10 @@ async function get(req, env, ctx, hash) {
   if (range && "offset" in range && "length" in range) {
     out.set("content-range", `bytes ${range.offset}-${range.offset + range.length - 1}/${object.size}`);
   }
-  return new Response(object.body, { status: range ? 206 : 200, headers: out });
+  out.set("content-length", String(range && "length" in range ? range.length : object.size));
+  // R2 reports a range spanning the whole object even for a plain GET, so the status
+  // has to follow whether the client asked for a range.
+  return new Response(object.body, { status: wanted ? 206 : 200, headers: out });
 }
 
 async function head(env, ctx, hash) {

@@ -4,7 +4,8 @@
 //   node test/blossom.mjs http://127.0.0.1:8799
 //
 // Use a throwaway --persist-to: the allow-list checks at the end lock the bucket to
-// a freshly generated key, and a locked bucket refuses later runs.
+// a freshly generated key, and a locked bucket refuses later runs. Run test/backup.mjs
+// against the same server *before* this file, since it signs with its own key.
 //
 // Signs real kind 24242 events with nostr-tools, so it exercises the same auth path a
 // browser client takes. No network access beyond the URL given.

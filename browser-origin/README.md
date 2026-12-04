@@ -201,11 +201,17 @@ The tab opens the consent popup, then calls the relay:
 | `GET /host/api/oauth-client?account=…&client_id=…` | Reads one OAuth client |
 
 **Publish** now works the same way: the files are already blobs, so the uploaded
-Worker contains only `path -> sha256` and reads bytes from `/blossom/<hash>`, keeping
-them in the edge cache. Blob writes are authorised by the Cloudflare session itself —
-the page trades its access token for a short-lived `Ticket` at `/blossom/ticket`, so any
-browser that logs in can keep publishing. If the store is unreachable, publishing falls
-back to shipping the files inline.
+Worker contains only `path -> sha256`, and an edited page costs one blob. Two
+constraints shape it:
+
+- Published sites read blobs from `BLOB_PUBLIC_URL` (the bucket's r2.dev URL, or a
+  custom domain), never from `/blossom`. A Worker cannot fetch another Worker on its own
+  zone — that returns `error code: 1042` — and the published site is itself a Worker.
+- Blob writes are authorised by the Cloudflare session, so any browser that logs in can
+  keep publishing: the page trades its access token for a short-lived `Ticket` at
+  `/blossom/ticket`.
+
+If the public URL is unset, publish falls back to shipping the files inline.
 
 The uploaded artifact is one generated Worker (`buildWorkerSource` in `publish.js`)
 with the files base64-inlined, so publishing is a single PUT with no separate assets

@@ -58,7 +58,9 @@ function mountFiles(files) {
     f.arrayBuffer().then((buf) => {
       const rel = "/" + (f.webkitRelativePath || f.name).slice(strip.length);
       put(rel, new Uint8Array(buf), f.type || MIME[ext(f.name)]);
-      log(`mounted ${rel} (${f.size} B)`);
+      // A zero-byte file is legal but almost always a mistake (a symlink, or a file
+      // that was still being written), and it would otherwise look fine until served.
+      log(f.size === 0 ? `mounted ${rel} (EMPTY — 0 bytes)` : `mounted ${rel} (${f.size} B)`);
     });
   }
 }
