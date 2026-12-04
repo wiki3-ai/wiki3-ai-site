@@ -213,16 +213,17 @@ constraints shape it:
 
 If the public URL is unset, publish falls back to shipping the files inline.
 
-The uploaded artifact is one generated Worker (`buildWorkerSource` in `publish.js`)
-with the files base64-inlined, so publishing is a single PUT with no separate assets
-upload. Free-plan script size limits apply (3 MiB compressed), there is no custom
-domain step, and the result is served at `<name>.<subdomain>.workers.dev`.
+That is the normal case. The two fallbacks, used only when the blob route is
+unavailable, are the older artifacts:
 
-Sites above ~1.5 MiB switch automatically to Cloudflare's static-assets flow: register
-a manifest of `{path: {hash, size}}` (SHA-256 of base64 content plus extension,
-truncated to 32 hex), upload only the buckets Cloudflare asks for, then upload a tiny
-Worker bound to `ASSETS`. That path has the account's static-asset limits instead of the
-script-size limit, and serves bytes from the edge rather than from base64 in the script.
+- files base64-inlined in the Worker (`buildWorkerSource` in `publish.js`) when the
+  site is under ~1.5 MiB, so publishing is a single PUT with no separate assets upload;
+- Cloudflare's static-assets flow above ~1.5 MiB: a manifest of
+  `{path: {hash, size}}` (SHA-256 of base64 content plus extension, truncated to 32 hex),
+  upload only the buckets Cloudflare asks for, then a Worker bound to `ASSETS`.
+
+Those paths have the script-size or static-asset limits instead of none, and no
+ticket/blob plumbing, which is why they stay as a safety net rather than the default.
 
 The access token is kept in `sessionStorage`, not `localStorage`: a reload in the same
 tab publishes without a new consent screen, closing the tab drops it, and a 401 drops it
@@ -320,8 +321,13 @@ Open questions that this directory does not settle yet:
 
 ## Limits
 
-- The tab must stay open and awake; browsers throttle background tabs. A silent
-  `<audio>` loop or a Web Worker keeps it alive.
+- The tab must stay open and awake to serve live; a published site does not need it,
+  because the bytes are in R2 and the reader Worker is deployed.
 - Bodies are fully buffered per request (30 s timeout in the DO); chunked streaming and
-  Range requests are the natural next step.
+  Range requests against the tab are the natural next step. Blob reads do support Range.
+- A ticket upload hashes the body in memory; very large single blobs (hundreds of MB)
+  would want `X-Expire-Seconds`-style streaming or a multipart path.
+- The public blob URL is the bucket's r2.dev domain. It is rate-limited by Cloudflare
+  and not meant for production traffic — a custom domain on the bucket replaces it by
+  editing `BLOB_PUBLIC_URL`.
 - Free plan: Durable Objects are SQLite-backed only, which is all this needs.
