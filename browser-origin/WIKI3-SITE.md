@@ -12,7 +12,7 @@ product is the site itself:
 
 | Origin | Serves | Why |
 | --- | --- | --- |
-| `wiki3.dev` (initially `<worker>.workers.dev`) | `docs/` (JupyterLite) | edit and run notebooks where you publish |
+| `wiki3.ai` (or `<worker>.workers.dev`, or any hostname on the zone) | `docs/` (JupyterLite) | edit and run notebooks where you publish |
 | `/host/api/*` | Cloudflare API relay | the API sends no CORS headers, so the page cannot call it |
 | `/blossom/*` | blob store (R2) | bytes for every page and file a site publishes |
 | `/host/oauth-callback` | consent popup landing | hands the code back to the opener |
@@ -286,10 +286,14 @@ through `/host/api/worker-domain`. The status line and the result link then use
 `https://<hostname>`; a failure there is reported but not fatal, because workers.dev
 still answers.
 
-Testing is on **wiki3.dev**, so `Zone` defaults to it and any subdomain works
-(`test.wiki3.dev`). Two prerequisites live outside this code: the zone must be in the
-Cloudflare account, and the OAuth client must be allowed to read zones and manage worker
+The zone is whichever one is in the account — `wiki3.ai` here — so any subdomain of it
+works (`test.wiki3.ai`). Two prerequisites live outside this code: the zone must be in the
+Cloudflare account, and the OAuth client must be allowed to read zones and manage Worker
 domains — the status line says so plainly when it is not.
+
+This is the *legacy* path, from when a publish deployed a reader Worker per site. The site
+now publishes into its own assets (see *One site, one editor, one action*), so a custom
+domain is a `[[routes]]` block in the wrangler config rather than part of a publish.
 
 Steps 1 and 3 are independent of 4; the reverse is not true, which is why git comes last.
 
