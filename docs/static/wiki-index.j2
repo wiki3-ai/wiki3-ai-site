@@ -48,9 +48,9 @@
             <a class="jp-Button wiki-action-button" href="{{ entry.download_href }}" download aria-label="Download" title="Download">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7zM5 18v2h14v-2z"/></svg>
             </a>
-            <button type="button" class="jp-Button wiki-action-button wiki-publish-button" data-publish="{{ entry.static_href }}" aria-label="Publish this site" title="Publish">
+            {% if publish_origin %}<button type="button" class="jp-Button wiki-action-button wiki-publish-button" data-publish="{{ entry.static_href }}" data-publish-origin="{{ publish_origin }}" aria-label="Publish this site" title="Publish">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm7 3-4 5h3v5h2v-5h3z"/></svg>
-            </button>
+            </button>{% endif %}
           </div>
           <span class="wiki-name"><a href="{{ entry.html_href }}" title="{{ entry.title_attr }}">{{ entry.rel_display }}</a></span>
         </li>

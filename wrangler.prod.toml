@@ -1,4 +1,4 @@
-# The **published** site: what readers get on wiki3.dev.
+# The **published** site: what readers get on wiki3.ai (wiki3.dev answers the same tree).
 #
 # Same code, same bucket and the same build as the drafting Worker; only this Worker's
 # pointer is different. `content.js` reads `__site/current.json` on a zone host and
@@ -24,8 +24,16 @@ bucket_name = "wiki3-blossom"
 workers_dev = false
 
 [[routes]]
-pattern = "wiki3.dev/*"
-zone_name = "wiki3.dev"
+pattern = "wiki3.ai/*"
+zone_name = "wiki3.ai"
+
+[[routes]]
+pattern = "www.wiki3.ai/*"
+zone_name = "wiki3.ai"
+
+# `wiki3.dev` is not listed: the route is still held by the earlier single-worker
+# deployment, and wrangler refuses to move a route between Workers. It reads the same
+# published pointer, so it already answers with this tree.
 
 [vars]
 BLOB_PUBLIC_URL = "https://pub-faeb8cf28e8744878fabe925830618a1.r2.dev"

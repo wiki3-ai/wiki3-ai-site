@@ -83,11 +83,11 @@ Its dependencies are installed with `pnpm install`; `corepack enable` provides `
 ### Drafting and publishing
 
 Two deployments from this one build: the workers.dev host is the drafting site, and
-`wiki3.dev` is what readers get.
+`wiki3.ai` (with `www`) is what readers get.
 
 ```bash
 npx wrangler deploy                                # drafting site (workers.dev)
-npx wrangler deploy --config wrangler.prod.toml    # published site (wiki3.dev)
+npx wrangler deploy --config wrangler.prod.toml    # published site (wiki3.ai)
 ```
 
 Syncing from the editor moves the draft. To make it live, run **Publish this site to

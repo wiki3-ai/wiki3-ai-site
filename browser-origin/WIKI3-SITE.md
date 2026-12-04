@@ -146,7 +146,11 @@ There is one build and two deployments, sharing one bucket:
 | host | what it serves | who writes it |
 |---|---|---|
 | `<worker>.workers.dev` | the **draft** (`__site/draft.json`) | a sync from the editor |
-| `wiki3.dev` | the **published** site (`__site/current.json`) | "Publish this site to wiki3.dev" |
+| `wiki3.ai`, `www.wiki3.ai` | the **published** site (`__site/current.json`) | "Publish this site to wiki3.dev" |
+
+The publish button only appears on the drafting host: a published host serves a drive of its
+own (the build's notebooks), so opening the editor there and publishing would put that copy
+live. The button names the drafting origin it found when the page was rendered.
 
 `content.js` decides from the hostname (`siteOf`), so a sync can only move the draft; making
 a tree live is a separate, explicit step. It costs one request: the blobs are content
@@ -157,7 +161,7 @@ Deploy the two from the same tree:
 
 ```bash
 npx wrangler deploy                          # drafting host
-npx wrangler deploy --config wrangler.prod.toml   # wiki3.dev
+npx wrangler deploy --config wrangler.prod.toml   # wiki3.ai (+ www)
 ```
 
 They cannot be one Worker: a Worker cannot hold both a workers.dev hostname and a zone route

@@ -99,6 +99,18 @@ function actionsFor(path) {
         { label: 'down', href: sourcePathOf(path), download: true },
     ];
 }
+/**
+ * Where the editor that publishes lives.
+ *
+ * A published host serves a drive of its own -- the build's notebooks -- so opening the
+ * editor there and pressing publish would put *that* copy live. The button is therefore
+ * only offered by the drafting host, which is where the author's drive actually is.
+ */
+function publishOrigin() {
+    if (typeof location === 'undefined')
+        return '';
+    return location.hostname.endsWith('.workers.dev') ? location.origin : '';
+}
 /** A template from the addon, fetched once. */
 const templateCache = new Map();
 function addonTemplate(url) {
@@ -154,6 +166,7 @@ async function indexFor(renderer, dir, notebooks) {
         entries,
         subdirs: folders.map((name) => ({ name, href: `./${encodePath(name)}/index.html` })),
         stylesheets: PAGE_STYLESHEETS,
+        publish_origin: publishOrigin(),
     });
     return { path: indexPathOf(dir), title, html };
 }
@@ -243,6 +256,7 @@ export async function renderSite(options) {
             title,
             actions: actionsFor(path),
             publish_path: pagePathOf(path),
+            publish_origin: publishOrigin(),
         });
         const notebook = {
             path,

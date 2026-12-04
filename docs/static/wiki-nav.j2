@@ -17,8 +17,10 @@
     {% for action in actions %}
     <a class="jp-Button wiki-action-button" href="{{ action.href }}"{% if action.download %} download aria-label="Download" title="Download"{% else %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ action.label }}</a>
     {% endfor %}
-    {% if publish_path %}
-    <button type="button" class="jp-Button wiki-action-button wiki-publish-button" data-publish="{{ publish_path }}" aria-label="Publish this site" title="Publish">publish</button>
+    {% if publish_path and publish_origin %}
+    {# Only the drafting host can publish: its drive is the one being edited, and opening
+       the editor on a published host would put that host's own copy of the site live. #}
+    <button type="button" class="jp-Button wiki-action-button wiki-publish-button" data-publish="{{ publish_path }}" data-publish-origin="{{ publish_origin }}" aria-label="Publish this site" title="Publish">publish</button>
     {% endif %}
   </div>
 </div>

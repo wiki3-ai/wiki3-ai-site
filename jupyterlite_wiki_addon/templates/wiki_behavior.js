@@ -39,8 +39,12 @@
     if (!trigger) return;
     event.preventDefault();
     announce('Opening the editor to publish…');
+    // Published pages name the drafting origin: that is where the drive being edited
+    // lives. Opening the editor on a published host would publish *its* copy instead.
+    const draft = trigger.getAttribute('data-publish-origin') || '';
+    const target = draft ? draft.replace(/\/+$/, '') + PUBLISH_APP : PUBLISH_APP;
     // A new tab keeps the page the reader was on; a blocked popup still gets them there.
-    const opened = window.open(PUBLISH_APP, '_blank');
-    if (!opened) window.location.assign(PUBLISH_APP);
+    const opened = window.open(target, '_blank');
+    if (!opened) window.location.assign(target);
   });
 })();
