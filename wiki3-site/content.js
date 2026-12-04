@@ -30,6 +30,25 @@ function publishers(env) {
   );
 }
 
+/**
+ * Does this identity hold the account that owns the site?
+ *
+ * A ticket's subject is `cf:<account ids>` — every account the token can see, because that
+ * is what the token was checked against. So a `cf:` entry matches when its account is in
+ * that list, rather than when the whole string is equal: a token that can see two accounts
+ * is still the owner's token.
+ */
+function mayPublish(identity, allowed) {
+  for (const entry of allowed) {
+    if (entry === identity) return true;
+    if (!entry.startsWith("cf:") || !identity.startsWith("cf:")) continue;
+    const wanted = entry.slice(3);
+    const accounts = identity.slice(3).split(",");
+    if (accounts.includes(wanted)) return true;
+  }
+  return false;
+}
+
 async function readPointer(env) {
   const object = await env.R2.get(POINTER_KEY);
   if (!object) return null;
@@ -132,7 +151,7 @@ export async function publishPointer(req, env, verify) {
       message: "this site has no publishers configured (SITE_PUBLISHERS), so it only serves its deployed assets",
     });
   }
-  if (!allowed.has(auth.identity)) {
+  if (!mayPublish(auth.identity, allowed)) {
     return json(403, {
       message: `this site belongs to another Cloudflare account; ${auth.identity} may not publish to it`,
     });

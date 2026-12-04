@@ -147,7 +147,9 @@
     // publish does not ship. The wiki index is what the site shows at startup -- the same
     // bytes, so the same blob, so no extra upload.
     if (tree['/wiki/index.html']) {
-      tree['/index.html'] = { ...tree['/wiki/index.html'] };
+      // Flagged as an alias so the publisher never tries to read `/index.html` from this
+      // origin to satisfy it: that path is the app shell until something is published.
+      tree['/index.html'] = { ...tree['/wiki/index.html'], alias: true };
     }
     return tree;
   }

@@ -247,7 +247,7 @@ export async function backup({ store, server = "/blossom", signer, onProgress, l
           body: bytes,
         });
         if (response.ok) uploaded++;
-        else failures.push([hash, `${response.status} ${(await response.text()).slice(0, 120)}`]);
+        else failures.push([hash, `${response.status} ${(await response.text()).slice(0, 240)}`]);
       } catch (e) {
         failures.push([hash, String(e)]);
       }

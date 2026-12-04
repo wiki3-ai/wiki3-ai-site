@@ -20,6 +20,7 @@ const check = (name, ok, detail = "") => {
 
 // ---- the fake world --------------------------------------------------------
 const bucket = new Set();
+const pointer = { cid: null };
 let deployed = null;
 let deployCount = 0;
 let missingCalls = 0;
@@ -79,6 +80,11 @@ globalThis.fetch = async (input, init = {}) => {
   }
   if (path === "/host/api/subdomain") {
     return json({ success: true, result: { subdomain: "jim-2ad" } });
+  }
+  if (path === "/site/current" && method === "PUT") {
+    const body = JSON.parse(init.body);
+    pointer.cid = body.cid;
+    return json({ cid: body.cid });
   }
   if (path === "/host/api/deploy" && method === "PUT") {
     deployCount++;
@@ -164,6 +170,30 @@ check("one edited page uploads the page and its new tree", third.uploaded === 2,
 check("the bytes came from the path, not from memory", loaded.includes("/wiki/map.html"), JSON.stringify(loaded));
 check("the edited page uploads a different blob", bucket.has(editedTree["/wiki/map.html"].sha256));
 check("the CID moves when a page changes", third.cid !== first.cid);
+
+// 4. A tree with an alias: `/index.html` is the same bytes as `/wiki/map.html`. The
+// publisher must not try to read `/index.html` from the origin to satisfy it -- that path
+// is the app shell until something is published, i.e. different bytes under that name.
+const aliased = { ...editedTree, "/index.html": { ...editedTree["/wiki/map.html"], alias: true } };
+const aliasLoaded = [];
+const deploysBefore = deployCount;
+const fourth = await engine.publishSite({
+  files: [],
+  options: {
+    workerName: "wiki3-test",
+    target: "site",
+    tree: aliased,
+    loadFile: async (path) => {
+      aliasLoaded.push(path);
+      return null;
+    },
+  },
+  ...quiet,
+});
+check("an alias never claims a hash to load", !aliasLoaded.includes("/index.html"), JSON.stringify(aliasLoaded));
+check("publishing to the site does not deploy a Worker", deployCount === deploysBefore,
+  `deploys went ${deploysBefore} -> ${deployCount}`);
+check("publishing to the site reports the site's own URL", fourth.url === "https://site.test", fourth.url);
 
 console.log(failures ? `${failures} failure(s)` : "all checks passed");
 process.exit(failures ? 1 : 0);

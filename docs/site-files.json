@@ -143,7 +143,7 @@
       "path": "/wiki/webllm.html",
       "type": "text/html; charset=utf-8",
       "size": 390075,
-      "sha256": "34136002ff74256b8dac901e7a827c3bae722194a96a89b1bc3c26e7a77e2c74"
+      "sha256": "0a80a8fb27f06cb08dfbc042b8a8ca08dad3087e56431f4271518bc3fae1efb3"
     },
     {
       "path": "/files/about.ipynb",
@@ -274,8 +274,8 @@
     {
       "path": "/static/wiki_behavior.js",
       "type": "text/javascript; charset=utf-8",
-      "size": 8586,
-      "sha256": "34c7b0fae07190b103217daba8c651e2199a994750884c45310cbf25c828eb10"
+      "size": 8777,
+      "sha256": "6e38aa041235fa90f746a6e211cd5b92f19ae9bc0cddff44ee05ae39f3bba660"
     }
   ]
 }

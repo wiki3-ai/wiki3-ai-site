@@ -631,9 +631,16 @@ export async function publishSite({ files, options = {}, onStatus = () => {}, on
 
   // A tree may name files whose bytes the caller did not send, so a hash the store does
   // not have can still be fetched -- by path, at the origin the site is served from.
+  //
+  // Files the caller holds come first, and an alias never claims a hash: `/index.html` and
+  // `/wiki/index.html` are the same bytes, but fetching `/index.html` at an origin that has
+  // not published yet returns the app shell, i.e. different bytes under the same name.
   const pathByHash = new Map();
-  for (const [path, entry] of Object.entries(options.tree || {})) pathByHash.set(entry.sha256, path);
   for (const file of site) pathByHash.set(file.hash, file.path);
+  for (const [path, entry] of Object.entries(options.tree || {})) {
+    if (entry.alias) continue;
+    if (!pathByHash.has(entry.sha256)) pathByHash.set(entry.sha256, path);
+  }
 
   const load = options.loadFile
     ? async (hash) => {
@@ -664,8 +671,10 @@ export async function publishSite({ files, options = {}, onStatus = () => {}, on
       target,
     });
   } catch (error) {
-    // A locked bucket or a missing blob store should not block publishing, so fall back
-    // to shipping the files themselves.
+    // Shipping the files inline is a way to get a Worker deployed without a blob store.
+    // It is not a way to update this site: that would put a worker in the account and
+    // leave the live site untouched, which is a worse outcome than an honest failure.
+    if (target === "site") throw error;
     onLog?.(`manifest publish failed (${error.message}) — falling back to inline files`);
     onStatus(`Blob store unavailable (${error.message}) — shipping files instead…`);
     if (bytes <= INLINE_LIMIT) {
@@ -690,7 +699,7 @@ export async function publishSite({ files, options = {}, onStatus = () => {}, on
       mode: published.mode,
       cid: published.cid || "",
       files: published.total,
-      blobs: new Set(Object.values(published.manifest.files).map((entry) => entry.sha256)).size,
+      blobs: new Set(Object.values(published.manifest?.files || {}).map((entry) => entry.sha256)).size,
       uploaded: published.uploaded,
       present: published.present,
     };
