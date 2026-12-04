@@ -1,7 +1,7 @@
 # Publishing wiki3.ai sites from the notebook
 
-Status: the seam and the notebook exporter exist; the round trip has not been run
-inside a JupyterLite build yet.
+Status: the seam and the notebook exporter exist; in-browser git is working on the
+control page. The round trip has not been run inside a JupyterLite build yet.
 
 The goal is one button in wiki3.ai that turns the notebooks you are looking at into a
 static site, stored as content-addressed blobs, with a git history, and served from a
@@ -27,30 +27,15 @@ widens the accepted senders beyond the page's own origin.
 
 ## Generating the HTML
 
-Two candidates, and the choice matters more than it looks.
+Sätteri was considered and dropped: the npm package is a napi-rs native addon, and the
+browser path (`@bruits/satteri-wasm32-wasi`) needs `SharedArrayBuffer`, so the whole
+JupyterLite page would have to be cross-origin isolated — a deployment-wide change for a
+Markdown parser. It is also pre-1.0.
 
-**Sätteri.** Parses Markdown/MDX in Rust. The npm package is a napi-rs native addon for
-macOS/Linux/Windows; browsers are served by a separate optional package,
-`@bruits/satteri-wasm32-wasi`, and that WASI runtime **requires `SharedArrayBuffer`,
-i.e. the page must be cross-origin isolated** (`Cross-Origin-Opener-Policy: same-origin`
-+ `Cross-Origin-Embedder-Policy: require-corp`). It is also pre-1.0, with breaking changes
-on minor versions. For a JupyterLite page that pulls Pyodide and extensions from CDNs,
-turning on COEP means every one of those resources needs CORP/CORS cooperation — a
-deployment-wide risk for a Markdown parser. Worth doing only if Sätteri's plugin API is
-what the site's content pipeline needs; otherwise the JS pipeline it is built on
-(micromark / mdast / hast / rehype) does the same job in the browser today.
-
-**JupyterLab's own renderers.** The notebook is already rendered on screen by
-`@jupyterlab/rendermime`, including outputs, MIME bundles and widget outputs. Walking
-`NotebookPanel.content.widgets` and serialising each cell's rendered DOM gives HTML that
-matches what the author sees, with no second Markdown implementation and no COEP. The
-cost is JupyterLab's CSS classes: the exported page needs a stylesheet (a small,
-curated one, not all of JupyterLab) and widget outputs do not survive serialisation.
-
-Recommendation: do the initial export with JupyterLab's renderers (it is the thing being
-published, so it should look like itself), and keep Sätteri as an option for content
-authored as Markdown outside notebooks. If Sätteri is wanted, the isolation requirement
-gets decided as its own step, not smuggled in with publishing.
+The decision is to render with the renderer we already have: `@jupyterlab/rendermime`,
+the same one that drew the notebook on screen. `jupyterlab-publish/src/notebook-html.ts`
+walks the cells and serialises markdown, stream/error output, MIME bundles and images,
+with one small stylesheet instead of a full JupyterLab theme.
 
 ## History: git for the site
 
@@ -60,6 +45,13 @@ Two layers:
 - **git objects** via isomorphic-git in the browser, one repository per site, working
   tree backed by the blob store: a commit's tree references blob hashes, so a file that
   did not change is never re-fetched or re-hashed.
+
+  *Implemented* in `browser-origin/public/gitrepo.js`. isomorphic-git comes from a CDN
+  and gets a small in-memory POSIX filesystem; the repository itself is written back
+  into the content-addressed store under `/.git/…`, so it survives a reload with no
+  server. Committing only writes files whose bytes changed (`statusMatrix` decides), and
+  publishing records the commit id in the manifest, which the reader exposes as
+  `x-site-commit` and `/__manifest.json`.
 - **ngit / gitworkshop** for the relay: pushes go to a git server that speaks Nostr
   (GRASP), and the same events can announce the repo. Blobs referenced by a commit are
   uploaded to `/blossom` and announced, which is what makes `clone` work in another
@@ -95,8 +87,8 @@ not bytes.
    one HTML page per notebook, assets from the files it references.
 3. **Publish from wiki3.ai itself**: its own OAuth client + redirect (`wiki3.ai`), so the
    button does not need the control page.
-4. **git layer**: isomorphic-git working tree over the blob store, ngit/GRASP push, so a
-   site has history and can be edited from two browsers.
+4. **git layer**: isomorphic-git working tree over the blob store (done locally),
+   ngit/GRASP push, so a site has history and can be edited from two browsers.
 5. **Lazy clone**: fetch only blobs absent from the local index.
 
 Steps 1 and 3 are independent of 4; the reverse is not true, which is why git comes last.

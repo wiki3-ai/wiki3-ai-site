@@ -8,6 +8,7 @@
 import { snapshot, storeStats, store } from "./origin.js";
 import { backup } from "./blossom.js";
 import { buildManifest, readerSource } from "./manifest.js";
+import { commitSite, isPublishable } from "./gitrepo.js";
 
 const AUTH_URL = "https://dash.cloudflare.com/oauth2/auth";
 const RELAY = "/host/api";
@@ -351,6 +352,19 @@ async function deployAssets(files, account, workerName) {
 // few-kilobyte script, and the site reads the rest from the edge cache.
 async function deployManifest(files, account, workerName) {
   const server = `${location.origin}/blossom`;
+  // The repo tracks the site, not the tooling: .git internals and OS droppings stay out.
+  const site = files.filter((file) => isPublishable(file.path));
+
+  setStatus("Recording the commit…");
+  let commit = null;
+  try {
+    commit = await commitSite({ files: site, message: `Publish ${new Date().toISOString()}` });
+    log(`committed ${commit.oid.slice(0, 7)} (${commit.changed.length} change(s))`);
+  } catch (error) {
+    // A CDN outage should not stop a publish; the site just has no commit recorded.
+    log(`no git commit: ${error.message || error}`);
+  }
+
   setStatus("Uploading blobs…");
   // No lock: the write credential is the Cloudflare session, so the same account can
   // keep publishing from any browser.
@@ -368,15 +382,15 @@ async function deployManifest(files, account, workerName) {
     throw new Error("no public blob URL is configured (BLOB_PUBLIC_URL), so a published Worker could not read the blobs");
   }
 
-  const manifest = buildManifest(files);
-  setStatus(`Publishing ${files.length} file(s) as a manifest…`);
+  const manifest = buildManifest(site, { commit: commit?.oid ?? null });
+  setStatus(`Publishing ${site.length} file(s) as a manifest…`);
   await uploadScript(
     account,
     workerName,
     { main_module: "worker.js", compatibility_date: COMPAT_DATE },
     readerSource({ manifest, blobs }),
   );
-  return { mode: "manifest", uploaded: result.uploaded, blobs: manifest };
+  return { mode: "manifest", uploaded: result.uploaded, commit, manifest };
 }
 
 async function deploy() {
@@ -437,7 +451,9 @@ async function deploy() {
   }
   setStatus(
     `Published to ${account.name || account.id} — ${stats.files} file(s), ${stats.blobs} unique blob(s)` +
-    (published.mode === "manifest" ? `, ${published.uploaded} new blob upload(s).` : ", shipped as inline files."),
+    (published.mode === "manifest"
+      ? `, ${published.uploaded} new blob upload(s)${published.commit ? `, commit ${published.commit.oid.slice(0, 7)}` : ""}.`
+      : ", shipped as inline files."),
   );
 }
 
