@@ -100,7 +100,7 @@ function hostPage(req, env, url) {
 
 // Publish relay. Routes are same-origin with the host page, so no CORS headers
 // are involved; `authorization` is forwarded verbatim and never logged.
-async function publishApi(req, url) {
+export async function publishApi(req, url) {
   const API = "https://api.cloudflare.com/client/v4";
   const json = (status, body) => new Response(JSON.stringify(body), {
     status,

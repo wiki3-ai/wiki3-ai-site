@@ -1289,6 +1289,188 @@ jobs:
     }
   }
 
+  // lib/notebook-html.js
+  var escapeHtml = (value) => value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+  var joinText = (text) => Array.isArray(text) ? text.join("") : text || "";
+  async function cellsToHtml(cells, render) {
+    const parts = [];
+    for (const cell of cells) {
+      if (cell.type === "markdown") {
+        const html = await render("text/markdown", { "text/markdown": cell.source }, false);
+        parts.push(`<section class="cell markdown">${html ?? escapeHtml(cell.source)}</section>`);
+        continue;
+      }
+      if (cell.type !== "code")
+        continue;
+      parts.push(`<section class="cell code"><pre class="input"><code>${escapeHtml(cell.source)}</code></pre>`);
+      for (const output of cell.outputs || []) {
+        if (output.output_type === "stream") {
+          parts.push(`<pre class="output stream"><code>${escapeHtml(joinText(output.text))}</code></pre>`);
+          continue;
+        }
+        if (output.output_type === "error") {
+          const trace = (output.traceback || []).join("\n");
+          parts.push(`<pre class="output error"><code>${escapeHtml(trace || `${output.ename}: ${output.evalue}`)}</code></pre>`);
+          continue;
+        }
+        const data = output.data || {};
+        const mimeType = pickMimeType(data);
+        if (!mimeType) {
+          const [first] = Object.keys(data);
+          if (first)
+            parts.push(`<div class="output unsupported">[${escapeHtml(first)} output]</div>`);
+          continue;
+        }
+        const html = await render(mimeType, data, false);
+        parts.push(html ? `<div class="output ${mimeType.replace(/[^a-z0-9]+/gi, "-")}">${html}</div>` : `<div class="output unsupported">[${escapeHtml(mimeType)} output]</div>`);
+      }
+      parts.push("</section>");
+    }
+    return parts.join("\n");
+  }
+  function pickMimeType(data) {
+    const preferred = [
+      "text/html",
+      "image/svg+xml",
+      "image/png",
+      "image/jpeg",
+      "text/latex",
+      "text/markdown",
+      "application/json",
+      "text/plain"
+    ];
+    return preferred.find((mimeType) => data[mimeType] !== void 0) ?? null;
+  }
+  function wrapHtml({ title, body, source }) {
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(title)}</title>
+<link rel="stylesheet" href="/notebook.css">
+</head>
+<body>
+<main class="notebook">
+${body}
+</main>
+${source ? `<footer class="source">Rendered from <code>${escapeHtml(source)}</code></footer>` : ""}
+</body>
+</html>
+`;
+  }
+  var NOTEBOOK_CSS = `:root{color-scheme:light dark;--fg:#1f2328;--muted:#5a6b63;--line:#d6ded8;--code-bg:#f4f7f5;--accent:#176b4a}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+.notebook{max-width:52rem;margin:0 auto;padding:2rem 1.25rem 4rem}
+.cell{margin:1.5rem 0}
+.cell.code{border-left:3px solid var(--line);padding-left:1rem}
+pre{margin:.5rem 0;padding:.75rem 1rem;overflow-x:auto;background:var(--code-bg);border-radius:6px;font-size:.9rem;line-height:1.45}
+pre code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.output img{max-width:100%;height:auto}
+.output.unsupported{color:var(--muted);font-style:italic}
+.jp-RenderedHTMLCommon h1,.jp-RenderedHTMLCommon h2,.jp-RenderedHTMLCommon h3{line-height:1.25;margin:1.2em 0 .5em}
+.jp-RenderedHTMLCommon a{color:var(--accent)}
+.jp-RenderedHTMLCommon table{border-collapse:collapse;margin:1rem 0}
+.jp-RenderedHTMLCommon th,.jp-RenderedHTMLCommon td{border:1px solid var(--line);padding:.35rem .6rem;text-align:left}
+.jp-RenderedHTMLCommon blockquote{margin:1rem 0;padding-left:1rem;border-left:3px solid var(--line);color:var(--muted)}
+.jp-RenderedHTMLCommon code{background:var(--code-bg);padding:.1rem .3rem;border-radius:4px}
+.jp-RenderedHTMLCommon pre code{background:none;padding:0}
+.jp-RenderedText pre{background:var(--code-bg)}
+/* ANSI foreground colours, the subset stdout/stderr actually uses. */
+.ansi-red-fg{color:#a03030}.ansi-green-fg{color:#176b4a}.ansi-yellow-fg{color:#8a6d1f}
+.ansi-blue-fg{color:#2b5c8a}.ansi-magenta-fg{color:#7a3d7a}.ansi-cyan-fg{color:#1f6f6f}
+.ansi-white-fg{color:#4a4a4a}.ansi-black-fg{color:#1f2328}
+footer.source{margin-top:3rem;color:var(--muted);font-size:.85rem;text-align:center}
+`;
+
+  // lib/wiki3-host.js
+  var DEFAULT_HOST = "https://wiki3-browser-origin.jim-2ad.workers.dev";
+  function openControlPage({ host = DEFAULT_HOST, allowOrigin = location.origin, timeoutMs = 2e4 } = {}) {
+    const url = new URL("/host/", host);
+    url.searchParams.set("allow", allowOrigin);
+    const popup = window.open(url.toString(), "wiki3-publish-host", "width=560,height=820");
+    if (!popup) {
+      return Promise.reject(new Error("The wiki3 publishing window was blocked. Allow popups for this site and try again."));
+    }
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        window.removeEventListener("message", onMessage);
+        reject(new Error("The wiki3 publishing window did not become ready. Reload it and try again."));
+      }, timeoutMs);
+      const onMessage = (event) => {
+        if (event.source !== popup || event.data?.type !== "wiki3-ready")
+          return;
+        window.clearTimeout(timer);
+        window.removeEventListener("message", onMessage);
+        resolve(popup);
+      };
+      window.addEventListener("message", onMessage);
+    });
+  }
+  function sendBundle(popup, files, { timeoutMs = 3e4 } = {}) {
+    return new Promise((resolve, reject) => {
+      const id = `mount-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const timer = window.setTimeout(() => {
+        window.removeEventListener("message", onMessage);
+        reject(new Error("The publishing window did not confirm the upload."));
+      }, timeoutMs);
+      const onMessage = (event) => {
+        if (event.source !== popup || event.data?.type !== "wiki3-mount-done" || event.data.id !== id)
+          return;
+        window.clearTimeout(timer);
+        window.removeEventListener("message", onMessage);
+        resolve({ count: event.data.count, files: event.data.files || [] });
+      };
+      window.addEventListener("message", onMessage);
+      popup.postMessage({ type: "wiki3-mount", id, files }, new URL(popup.location.origin).origin);
+    });
+  }
+  async function publishToHost(files, options = {}) {
+    const popup = await openControlPage(options);
+    const result = await sendBundle(popup, files);
+    popup.focus();
+    return result;
+  }
+
+  // lib/notebook-publish.js
+  var mimeModel = (mimeType, value, trusted) => ({
+    data: { [mimeType]: value },
+    metadata: {},
+    trusted
+  });
+  async function exportNotebook(panel) {
+    const rendermime = panel.content.rendermime;
+    if (!rendermime)
+      throw new Error("This notebook has no MIME renderer, so it cannot be exported.");
+    const render = async (mimeType, data, trusted) => {
+      const renderer = rendermime.createRenderer(mimeType);
+      try {
+        await renderer.renderModel(mimeModel(mimeType, data[mimeType], trusted));
+        const html = renderer.node.innerHTML.trim();
+        return html || null;
+      } finally {
+        renderer.dispose();
+      }
+    };
+    const cells = (panel.content.widgets || []).map((widget) => widget.model.toJSON());
+    const body = await cellsToHtml(cells, render);
+    const path = panel.context?.path || "notebook.ipynb";
+    const title = path.replace(/\.ipynb$/i, "").split("/").pop() || "Notebook";
+    const files = [
+      { path: "/index.html", text: wrapHtml({ title, body, source: path }) },
+      { path: "/notebook.css", text: NOTEBOOK_CSS, type: "text/css" },
+      // The source travels with the page, so the published site is not a dead end.
+      { path: `/${title}.ipynb`, text: JSON.stringify(panel.model?.toJSON?.() ?? {}, null, 2), type: "application/json" }
+    ];
+    return { files, title, path };
+  }
+  async function publishNotebook(panel, options = {}) {
+    const { files, title } = await exportNotebook(panel);
+    const result = await publishToHost(files, options);
+    return { ...result, title };
+  }
+
   // lib/federation.js
   var win = window;
   console.log("[wiki3-publish/federation] Setting up Module Federation container");
@@ -1419,6 +1601,33 @@ jobs:
                   showSettingsDialog(loadSettings(), saveSettings);
                 }
               });
+              const wiki3CommandId = "wiki3-publish:publish-to-wiki3";
+              app.commands.addCommand(wiki3CommandId, {
+                label: "Publish notebook to wiki3 (browser)",
+                caption: "Render this notebook to static HTML and publish it from the browser",
+                execute: async () => {
+                  const current = tracker.currentWidget;
+                  if (!current) {
+                    alert("No notebook is currently open");
+                    return;
+                  }
+                  try {
+                    const settings = loadSettings();
+                    const result = await publishNotebook(current, { host: settings.wiki3Host });
+                    console.log("[wiki3-publish] mounted", result.count, "file(s) for", result.title);
+                  } catch (err) {
+                    console.error("[wiki3-publish] wiki3 publish error:", err);
+                    alert(`Publishing failed: ${err?.message || err}`);
+                  }
+                },
+                isEnabled: () => tracker.currentWidget !== null
+              });
+              app.contextMenu.addItem({ command: wiki3CommandId, selector: ".jp-Notebook", rank: 101 });
+              try {
+                app.mainMenu?.fileMenu?.addGroup([{ command: wiki3CommandId }], 41);
+              } catch (e) {
+                console.log("[wiki3-publish] Could not add wiki3 command to File menu:", e);
+              }
               try {
                 if (app.mainMenu && app.mainMenu.settingsMenu) {
                   app.mainMenu.settingsMenu.addGroup([{ command: "wiki3-publish:settings" }], 100);

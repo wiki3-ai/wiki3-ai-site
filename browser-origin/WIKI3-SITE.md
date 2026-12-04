@@ -1,12 +1,29 @@
 # Publishing wiki3.ai sites from the notebook
 
-Status: the seam, the notebook exporter and in-browser git (commit, pack, publish,
-lazy pull) work on the control page. Next: custom domains (wiki3.dev for testing), then
-the round trip inside a JupyterLite build.
+Status: the site itself is now deployed as a Worker (`wrangler.toml` at the repository
+root, `wiki3-site/worker.js`) with the JupyterLite build, the Cloudflare relay and the
+blob store on one origin. Next: move the publish engine out of the PoC page and into the
+extension, so **Publish** on the site does the work directly.
 
-The goal is one button in wiki3.ai that turns the notebooks you are looking at into a
-static site, stored as content-addressed blobs, with a git history, and served from a
-URL that outlives the tab.
+## The shape
+
+`browser-origin/` was a test bed: a page you open to mount a folder and publish it. The
+product is the site itself:
+
+| Origin | Serves | Why |
+| --- | --- | --- |
+| `wiki3.dev` (initially `<worker>.workers.dev`) | `docs/` (JupyterLite) | edit and run notebooks where you publish |
+| `/host/api/*` | Cloudflare API relay | the API sends no CORS headers, so the page cannot call it |
+| `/blossom/*` | blob store (R2) | bytes for every page and file a site publishes |
+| `/host/oauth-callback` | consent popup landing | hands the code back to the opener |
+
+That is `wiki3-site/worker.js` plus the root `wrangler.toml`; it reuses the relay and
+blob modules from `browser-origin/` rather than copying them.
+
+For anyone other than the author, **Publish** is the same flow against their own
+Cloudflare account: consent, their Worker, their site — the page they pressed it on is
+the default content, and other scopes (a folder, a whole workspace) are just different
+inputs to the same upload.
 
 ## What already exists
 

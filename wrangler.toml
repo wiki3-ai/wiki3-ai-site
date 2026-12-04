@@ -1,0 +1,38 @@
+# The wiki3.ai site, deployed as a Worker so the page can publish.
+#
+# Why a Worker and not plain static hosting: publishing needs `POST /host/api/*` as a
+# same-origin relay (Cloudflare's API sends no CORS headers) and `/blossom/*` as a blob
+# store. A static host cannot do either.
+#
+# Deploy from the repository root: `npx wrangler deploy`
+name = "wiki3-site-home"
+main = "wiki3-site/worker.js"
+compatibility_date = "2026-10-01"
+
+# The JupyterLite build. `run_worker_first` keeps the relay and blob routes in the
+# Worker; everything else is served straight from the asset store.
+[assets]
+directory = "./docs"
+binding = "SITE"
+run_worker_first = true
+
+# Blobs for published sites. Same bucket as the PoC so existing sites keep working.
+[[r2_buckets]]
+binding = "R2"
+bucket_name = "wiki3-blossom"
+
+[triggers]
+crons = ["0 3 * * *"]
+
+[vars]
+# Published readers are Workers and cannot fetch another Worker on the same zone
+# (error 1042), so they read blobs from the bucket's public URL.
+BLOB_PUBLIC_URL = "https://pub-faeb8cf28e8744878fabe925830618a1.r2.dev"
+# Nostr write allow list; tickets from the Cloudflare session bypass it.
+ALLOWED_PUBKEYS = ""
+DEFAULT_EXPIRE_SECONDS = ""
+
+# Uncomment once the wiki3.dev zone is in this account (needs the zone, not just DNS):
+# [[routes]]
+# pattern = "wiki3.dev/*"
+# zone_name = "wiki3.dev"
