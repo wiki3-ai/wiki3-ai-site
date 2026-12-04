@@ -110,6 +110,13 @@ export async function serveContent(req, env, url) {
   const tree = await currentTree(env);
   if (!tree) return null;
 
+  // The site root is the wiki index, but it has to be served from `/wiki/` or its relative
+  // links resolve against the wrong directory. A redirect is the honest answer: the page
+  // then behaves exactly as deployed, and `home` links back here resolve to the same place.
+  if (url.pathname === "/" && tree["/wiki/index.html"]) {
+    return Response.redirect(new URL("/wiki/", url).toString(), 302);
+  }
+
   const hit = pick(tree, decodeURIComponent(url.pathname));
   if (!hit) return null;
 

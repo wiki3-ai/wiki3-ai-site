@@ -58,7 +58,11 @@ const page = await upload(SECRET, pageBytes, "text/html; charset=utf-8");
 const notebook = await upload(SECRET, notebookBytes, "application/json");
 check("blobs upload with the site key", page.status === 200 && notebook.status === 200, `${page.status}/${notebook.status}`);
 
+const indexBytes = encoder.encode('<!doctype html><h1>wiki index</h1><a href="site-test">a page</a>');
+const index = await upload(SECRET, indexBytes, "text/html; charset=utf-8");
+
 const tree = {
+  "/wiki/index.html": { sha256: index.hash, size: indexBytes.length, type: "text/html; charset=utf-8" },
   "/wiki/site-test.html": { sha256: page.hash, size: pageBytes.length, type: "text/html; charset=utf-8" },
   "/files/site-test.ipynb": { sha256: notebook.hash, size: notebookBytes.length, type: "application/json" },
 };
@@ -100,6 +104,16 @@ check("an unchanged page revalidates with 304", revalidated.status === 304, Stri
 const notebookServed = await fetch(`${BASE}/files/site-test.ipynb`);
 check("a notebook is served from the same tree",
   notebookServed.ok && (await notebookServed.text()).includes('"cells"'), String(notebookServed.status));
+
+// `/` is the wiki index, but only from `/wiki/`: the page's links are relative, so serving
+// the same bytes at the root would send them to `/site-test` and 404.
+const root = await fetch(`${BASE}/`, { redirect: "manual" });
+check("the site root redirects to the wiki", root.status === 302 && root.headers.get("location")?.endsWith("/wiki/"),
+  `${root.status} ${root.headers.get("location")}`);
+
+const wikiIndex = await fetch(`${BASE}/wiki/`);
+check("the wiki index is served from its own directory",
+  wikiIndex.ok && (await wikiIndex.text()).includes("wiki index"), String(wikiIndex.status));
 
 const pointer = await fetch(`${BASE}/site/current`).then((response) => response.json()).catch(() => ({}));
 check("the pointer is readable", pointer.cid === treeBlob.hash, JSON.stringify(pointer).slice(0, 80));

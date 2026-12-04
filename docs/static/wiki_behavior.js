@@ -143,14 +143,9 @@
       tree[entry.path] = { sha256: entry.sha256, size: entry.size, type: entry.type };
     }
 
-    // `/` has to answer, and the site's own index is the JupyterLite app, which this
-    // publish does not ship. The wiki index is what the site shows at startup -- the same
-    // bytes, so the same blob, so no extra upload.
-    if (tree['/wiki/index.html']) {
-      // Flagged as an alias so the publisher never tries to read `/index.html` from this
-      // origin to satisfy it: that path is the app shell until something is published.
-      tree['/index.html'] = { ...tree['/wiki/index.html'], alias: true };
-    }
+    // No alias for `/index.html`. The wiki index's links are relative to `/wiki/`, so the
+    // same bytes served at `/` would point at `/about.html` and 404; the worker redirects
+    // `/` to `/wiki/` instead, which keeps every link on the page working.
     return tree;
   }
 
