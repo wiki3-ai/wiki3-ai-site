@@ -390,7 +390,10 @@ async function deploy() {
   setStatus(`Published to ${account.name || account.id} — ${stats.files} file(s), ${stats.blobs} unique blob(s).`);
 }
 
-window.addEventListener("DOMContentLoaded", () => {
+// This module imports origin.js, which opens OPFS with a top-level await. That can
+// finish after DOMContentLoaded has already fired, so wiring the UI from a
+// DOMContentLoaded listener silently missed it and Publish did nothing.
+function boot() {
   $("callback-url").textContent = redirectUri();
   const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
   $("client-id").value = queryClientId() || saved.clientId || DEFAULT_CLIENT_ID;
@@ -428,14 +431,15 @@ window.addEventListener("DOMContentLoaded", () => {
       await deploy();
     } catch (e) {
       const message = String(e.message || e);
-      setStatus(
-        message,
-        true,
-        message.includes("not a client ID") ? { href: "/host/setup", label: "Open publisher setup ↗" } : undefined,
-      );
+      // Both "no client" and "bad client" are fixed by the same one-time page.
+      const needsSetup = /client/i.test(message);
+      setStatus(message, true, needsSetup ? { href: "/host/setup", label: "Open publisher setup ↗" } : undefined);
       accessToken = null;
     } finally {
       button.disabled = false;
     }
   });
-});
+}
+
+if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", boot);
+else boot();
