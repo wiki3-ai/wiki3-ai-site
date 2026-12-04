@@ -11,3 +11,6 @@ node_modules
 
 # pnpm content-addressable store, created by corepack
 .pnpm-store/
+
+# Local secrets for `wrangler dev` (see .dev.vars.example)
+.dev.vars

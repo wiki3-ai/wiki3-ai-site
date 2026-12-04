@@ -1,0 +1,24 @@
+{
+  "name": "wiki3-site",
+  "private": true,
+  "description": "A wiki3 site: JupyterLite in a Worker, with publishing from the editor.",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://wiki3.ai",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wiki3-ai/wiki3-ai-site.git"
+  },
+  "cloudflare": {
+    "bindings": {
+      "SITE_PUBLISHERS": {
+        "description": "Who may publish to this site, as `cf:<your account id>`. Leave empty and the first publish from the editor claims the site for the account that made it; set it to fix the owner before the site goes live. Your account id is on the right-hand side of https://dash.cloudflare.com/ after any path, or in `npx wrangler whoami`."
+      },
+      "TICKET_SECRET": {
+        "description": "Signs the one-hour tickets the editor presents after Cloudflare consent. Any long random string: generate one with `openssl rand -hex 32`. Without it the editor cannot publish, because `/host/ticket` answers 503."
+      },
+      "BLOB_PUBLIC_URL": {
+        "description": "Only needed if you deploy reader Workers rather than publishing to this site's own assets: the bucket's public URL. Leave empty otherwise."
+      }
+    }
+  }
+}

@@ -93,14 +93,38 @@ check(
 check('the command publishes the drive', /addCommand\(PUBLISH_SITE[\s\S]{0,400}publish\(\)/.test(federation));
 check('the site Publish button publishes', /wiki3=publish[\s\S]*?then\(\(\) => publish\(\)\)/.test(federation));
 
-// ---- the secret is where the operator is ----------------------------------
+// ---- the deployment -------------------------------------------------------
 //
-// Publishing from the host readers use needs a signable ticket there, or the first save
-// fails with a 503 the author cannot act on.
+// Our own values must not leak into the config the Deploy to Cloudflare button reads, and
+// an unconfigured site must still be publishable or a one-click deploy is a dead site.
 
 const prod = read('../wrangler.prod.toml');
-const drafts = read('../wrangler.toml');
+const drafts = read('../wrangler.draft.toml');
 check('both deployments can publish', /SITE_PUBLISHERS/.test(prod) && /SITE_PUBLISHERS/.test(drafts));
+
+const template = read('../wrangler.toml');
+const value = (source, key) => (source.match(new RegExp(`^${key} = "(.*)"`, 'm')) || [])[1];
+check('the template is not one of our Workers', !/^name = "wiki3-site"$/m.test(template) && !/^name = "wiki3-site-home"$/m.test(template));
+check('the template names no publisher', value(template, 'SITE_PUBLISHERS') === '');
+check('the template points at no bucket URL', value(template, 'BLOB_PUBLIC_URL') === '');
+check('the template deploys the build', template.includes('directory = "./docs"') && template.includes('run_worker_first = true'));
+
+const content = read('../wiki3-site/content.js');
+const permit = bodyOf(content, 'permitPublisher');
+check(
+  'an unconfigured site can be claimed',
+  /const OWNER = "__site\/owner\.json"/.test(content) && permit.includes('claimed: true') && permit.includes('OWNER'),
+);
+check('a claim needs an authorised, first publish', permit.includes('readPointer(env, site)') && permit.includes('record?.identity'));
+check('both write paths ask the same question', (content.match(/await permitPublisher\(/g) || []).length === 2);
+
+const shipped = JSON.parse(read('../docs/wiki3/config.json'));
+check('the shipped engine config is deployment-neutral', JSON.stringify(shipped) === '{}');
+
+// The button, and the page that explains it.
+check('the front page offers the button', /deploy\.workers\.cloudflare\.com\/\?url=https:\/\/github\.com\/wiki3-ai\/wiki3-ai-site/.test(read('../README.md')));
+check('the deploy guide offers the button', /deploy\.workers\.cloudflare\.com\/\?url=/.test(read('../DEPLOY.md')));
+check('the deploy guide says what the secret is for', /TICKET_SECRET/.test(read('../DEPLOY.md')));
 
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);

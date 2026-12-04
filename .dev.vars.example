@@ -1,0 +1,9 @@
+# Secrets for a local `wrangler dev`.
+#
+# The Deploy to Cloudflare button asks for these, and writes them to the Worker. For local
+# development, copy this file to `.dev.vars` (never committed) and fill it in.
+#
+# Signs the one-hour ticket the editor presents after Cloudflare consent. Both deployments
+# of a site must use the SAME value, or a ticket signed by one is refused by the other.
+#   openssl rand -hex 32
+TICKET_SECRET=

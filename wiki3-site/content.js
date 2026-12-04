@@ -38,6 +38,9 @@ export function siteOf(url, override) {
   return url.hostname.endsWith(".workers.dev") ? "draft" : "prod";
 }
 
+// Where a deployment that was never configured records who owns it.
+const OWNER = "__site/owner.json";
+
 /** Who may point this site at a new tree. Empty means nobody: deploy the assets instead. */
 function publishers(env) {
   return new Set(
@@ -65,6 +68,58 @@ function mayPublish(identity, allowed) {
     if (accounts.includes(wanted)) return true;
   }
   return false;
+}
+
+/**
+ * May this identity point the site at a tree?
+ *
+ * `SITE_PUBLISHERS` is a deployment's answer, and it is the one to use when it is set.
+ *
+ * A site that was deployed without it -- which is what the one-click template produces --
+ * used to be read-only until somebody found their account id and edited a config file. That
+ * is the step that makes a self-hosted site feel unfinished, and it is also the step where
+ * people paste the wrong id. So an unset list falls back to a claim kept in the bucket:
+ * the first authorised publish onto a site that has published nothing yet records the
+ * identity that did it, and that identity is the owner from then on.
+ *
+ * The window for a claim is therefore exactly "deployed, has content in the bucket, published
+ * nothing", and the only way into it is to complete Cloudflare consent for an account. If a
+ * stranger gets there first the owner can delete `__site/owner.json` and publish again.
+ */
+async function permitPublisher(env, identity, site) {
+  const configured = publishers(env);
+  if (configured.size) {
+    return mayPublish(identity, configured)
+      ? { ok: true }
+      : {
+          ok: false,
+          message: `this site belongs to another Cloudflare account; ${identity} may not publish to it`,
+        };
+  }
+
+  const record = await env.R2.get(OWNER)
+    .then((object) => object?.json())
+    .catch(() => null);
+  if (record?.identity) {
+    return mayPublish(identity, new Set([record.identity]))
+      ? { ok: true }
+      : { ok: false, message: `this site is claimed by ${record.identity}` };
+  }
+
+  if (await readPointer(env, site)) {
+    return {
+      ok: false,
+      message:
+        "this site has a published tree but no publisher on record; set SITE_PUBLISHERS on the Worker",
+    };
+  }
+
+  await env.R2.put(
+    OWNER,
+    JSON.stringify({ identity, claimedAt: new Date().toISOString(), site }),
+    { httpMetadata: { contentType: "application/json" } },
+  );
+  return { ok: true, claimed: true };
 }
 
 async function readPointer(env, site) {
@@ -181,17 +236,8 @@ export async function publishPointer(req, env, verify, site = "prod") {
   const auth = await authorize(req, env, verify, { actions: ["publish"] });
   if (!auth.ok) return json(auth.status, { message: auth.error });
 
-  const allowed = publishers(env);
-  if (!allowed.size) {
-    return json(403, {
-      message: "this site has no publishers configured (SITE_PUBLISHERS), so it only serves its deployed assets",
-    });
-  }
-  if (!mayPublish(auth.identity, allowed)) {
-    return json(403, {
-      message: `this site belongs to another Cloudflare account; ${auth.identity} may not publish to it`,
-    });
-  }
+  const permitted = await permitPublisher(env, auth.identity, site);
+  if (!permitted.ok) return json(403, { message: permitted.message });
 
   const body = await req.json().catch(() => null);
   const cid = body?.cid;
@@ -220,15 +266,8 @@ export async function promotePointer(req, env, verify) {
   const auth = await authorize(req, env, verify, { actions: ["publish"] });
   if (!auth.ok) return json(auth.status, { message: auth.error });
 
-  const allowed = publishers(env);
-  if (!allowed.size) {
-    return json(403, { message: "this site has no publishers configured (SITE_PUBLISHERS)" });
-  }
-  if (!mayPublish(auth.identity, allowed)) {
-    return json(403, {
-      message: `this site belongs to another Cloudflare account; ${auth.identity} may not publish to it`,
-    });
-  }
+  const permitted = await permitPublisher(env, auth.identity, "prod");
+  if (!permitted.ok) return json(403, { message: permitted.message });
 
   const draft = await readPointer(env, "draft");
   if (!draft) {

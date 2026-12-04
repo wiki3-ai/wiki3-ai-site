@@ -1,3 +1,10 @@
+> **Status: the prototype, not the product.** The publish engine in `public/` is what the
+> site uses (`jupyterlab-publish` loads `/wiki3/engine.js`, which is bundled from
+> `public/engine.js`), and `blossom*.js` is shared with `wiki3-site/`. The Worker *in this
+> directory* -- the one that made an open browser tab the web server for a public URL -- is
+> the earlier idea and is not deployed as part of the site. For how the site publishes now,
+> read [`WIKI3-SITE.md`](WIKI3-SITE.md); for a new site of your own, [`../DEPLOY.md`](../DEPLOY.md).
+
 # browser-origin — instant publish from a browser tab
 
 A Cloudflare Worker + Durable Object that makes an **open browser tab** the web

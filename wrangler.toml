@@ -1,46 +1,55 @@
-# The **drafting** site: where the editor runs and where a sync writes. Readers get
-# wiki3.dev, deployed from wrangler.prod.toml -- same code, same bucket, different pointer.
+# A wiki3 site: the editor, the pages, and the bucket they are published into.
 #
-# Why a Worker and not plain static hosting: publishing needs `POST /host/api/*` as a
-# same-origin relay (Cloudflare's API sends no CORS headers) and `/blossom/*` as a blob
-# store. A static host cannot do either.
+# This file is the template the "Deploy to Cloudflare" button uses: Cloudflare reads it,
+# provisions the bucket, and deploys. It is what a new site gets, so it holds nothing that
+# belongs to a particular deployment.
 #
-# Deploy from the repository root: `npx wrangler deploy`
-name = "wiki3-site-home"
+# Our own deployments pass their config explicitly -- do not deploy this file:
+#
+#   npx wrangler deploy --config wrangler.draft.toml   # the editors' host (workers.dev)
+#   npx wrangler deploy --config wrangler.prod.toml    # readers (wiki3.ai)
+#
+# Deploying it as-is gives a working site:
+#
+#   * the JupyterLite build in `docs/` is the app, and its notebooks are the starting pages
+#   * `POST /host/api/*` relays Cloudflare API calls (the API sends no CORS headers)
+#   * `/blossom/*` stores page bytes by hash, and `/site/*` points the site at a tree
+#   * the first publish, from the editor, claims the site for the account that made it
+#
+# `name` is deliberately not one of our Workers: a stray `npx wrangler deploy` in this
+# checkout must not land on a deployment that has readers. Rename it in the setup page.
+name = "wiki3-site-template"
 main = "wiki3-site/worker.js"
 compatibility_date = "2026-10-01"
 
-# The JupyterLite build. `run_worker_first` keeps the relay and blob routes in the
-# Worker; everything else is served straight from the asset store.
+# The build. `run_worker_first` keeps the relay, blob and pointer routes in the Worker;
+# everything else is served straight from the asset store.
 [assets]
 directory = "./docs"
 binding = "SITE"
 run_worker_first = true
 
-# Blobs for published sites. Same bucket as the PoC so existing sites keep working.
+# Everything published lives here: pages by hash, and one small pointer per site.
+# Cloudflare creates the bucket during the deploy (R2 has to be enabled on the account).
 [[r2_buckets]]
 binding = "R2"
 bucket_name = "wiki3-blossom"
 
+# Blobs that have expired are filtered on read; this frees the bytes.
 [triggers]
 crons = ["0 3 * * *"]
 
 [vars]
-# Published readers are Workers and cannot fetch another Worker on the same zone
-# (error 1042), so they read blobs from the bucket's public URL.
-BLOB_PUBLIC_URL = "https://pub-faeb8cf28e8744878fabe925830618a1.r2.dev"
-# Nostr write allow list; tickets from the Cloudflare session bypass it.
+# Published readers used to be Workers, which cannot fetch another Worker on the same zone
+# (error 1042), so they read blobs from the bucket's public URL. Publishing to the site's
+# own assets does not use this; leave it empty unless you deploy reader Workers.
+BLOB_PUBLIC_URL = ""
+# Nostr write allow list; Cloudflare tickets bypass it.
 ALLOWED_PUBKEYS = ""
 DEFAULT_EXPIRE_SECONDS = ""
-# The other deployment. The editor runs on both, but only one site is "the site"; this is
-# how a deployment names the pair, and what /wiki3/config.json ships to the settings.
-PROD_ORIGIN = "https://wiki3.ai"
-# Who may point this site at a new tree -- the account that owns it. Commas separate
-# entries; `cf:<account id>` for a Cloudflare login, `nostr:<pubkey>` for a signed event.
-# Empty means the site serves its deployed assets and nothing can change that from a page.
-SITE_PUBLISHERS = "cf:2ade9b65542e01b468b8ecb5f446ae80"
+# Who may move this site to a new tree. Empty means "the account whose first publish lands
+# here", recorded in the bucket as __site/owner.json. Set it -- `cf:<account id>` -- to fix
+# the owner before the site ever goes live, or to allow more than one.
+SITE_PUBLISHERS = ""
 
-# The drafting site: this Worker's workers.dev host, and nothing else. Readers get a
-# separate deployment (wrangler.prod.toml) on wiki3.dev, because a Worker cannot hold both
-# a workers.dev hostname and a zone route for its own assets (the asset layer loops, 1042).
 workers_dev = true

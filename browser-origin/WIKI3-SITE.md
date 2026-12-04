@@ -1,9 +1,9 @@
 # Publishing wiki3.ai sites from the notebook
 
-Status: the site itself is now deployed as a Worker (`wrangler.toml` at the repository
-root, `wiki3-site/worker.js`) with the JupyterLite build, the Cloudflare relay and the
-blob store on one origin. Next: move the publish engine out of the PoC page and into the
-extension, so **Publish** on the site does the work directly.
+Status: **built.** The site is a Worker (`wiki3-site/worker.js`, deployed from
+`wrangler.draft.toml` and `wrangler.prod.toml`) serving the JupyterLite build, the Cloudflare
+relay and the blob store on one origin, and the publish engine runs inside the editor
+extension. What follows is the design as it is, then the things that cost time getting here.
 
 ## The shape
 
@@ -17,8 +17,10 @@ product is the site itself:
 | `/blossom/*` | blob store (R2) | bytes for every page and file a site publishes |
 | `/host/oauth-callback` | consent popup landing | hands the code back to the opener |
 
-That is `wiki3-site/worker.js` plus the root `wrangler.toml`; it reuses the relay and
-blob modules from `browser-origin/` rather than copying them.
+That is `wiki3-site/worker.js` plus a wrangler config; it reuses the relay and blob modules
+from `browser-origin/` rather than copying them. A new site gets `wrangler.toml`, the
+template the Deploy to Cloudflare button reads; ours are `wrangler.draft.toml` and
+`wrangler.prod.toml`.
 
 For anyone other than the author, **Publish** is the same flow against their own
 Cloudflare account: consent, their Worker, their site — the page they pressed it on is
@@ -198,7 +200,7 @@ the tree that was staged. Two things follow:
   ("TICKET_SECRET is not set on this server"), which reads as a broken site:
 
   ```bash
-  openssl rand -hex 32 | npx wrangler secret put TICKET_SECRET --config wrangler.toml
+  openssl rand -hex 32 | npx wrangler secret put TICKET_SECRET --config wrangler.draft.toml
   openssl rand -hex 32 | npx wrangler secret put TICKET_SECRET --config wrangler.prod.toml
   ```
 
@@ -209,7 +211,7 @@ the tree that was staged. Two things follow:
 Deploy the two from the same tree:
 
 ```bash
-npx wrangler deploy                               # drafting host
+npx wrangler deploy --config wrangler.draft.toml  # drafting host (workers.dev)
 npx wrangler deploy --config wrangler.prod.toml   # wiki3.ai (+ www)
 ```
 
@@ -309,11 +311,16 @@ extension still needs a build.
 The blob's hash is the response's `ETag`, so a page revalidates with a 304 instead of
 being re-sent — and `x-site-cid` says which tree answered.
 
-**Who may publish.** `SITE_PUBLISHERS` in `wrangler.toml` lists identities allowed to move
-the pointer: `cf:<account id>` for a Cloudflare login, `nostr:<pubkey>` for a signed event.
-Empty means nobody, and the site serves its deployed assets. A write is authorised by the
-caller's own Cloudflare session — the account that owns the site is the account that can
-change it, and no other.
+**Who may publish.** `SITE_PUBLISHERS` lists identities allowed to move the pointer:
+`cf:<account id>` for a Cloudflare login, `nostr:<pubkey>` for a signed event. A write is
+authorised by the caller's own Cloudflare session: the account that owns the site is the
+account that can change it, and no other.
+
+Empty means *unclaimed*. The first successful publish on a site that has published nothing
+yet records its identity in `__site/owner.json`, and that account is the owner from then on.
+That is what lets a one-click deployment work without anyone hunting for an account id, and
+the window for it is only "deployed but never published". Set `SITE_PUBLISHERS` to fix the
+owner up front or to allow more than one; delete `__site/owner.json` to reset a claim.
 
 **Undoing a publish.** The pointer is one object:
 
@@ -321,3 +328,78 @@ change it, and no other.
 
 The site reverts to what was deployed, and the blobs stay in the bucket (they are shared
 with every published copy, so nothing is lost).
+
+## What we learned
+
+Things that cost a day each, in the order they were paid for.
+
+**A Worker cannot serve its own assets on a `workers.dev` hostname *and* a zone route.**
+Every path answers `error code: 1042`: the asset layer re-enters itself. Hence two
+deployments, one bucket, two pointers, and a `TICKET_SECRET` on both. A site that does not
+need a preview host is complete with one Worker on `workers.dev`.
+
+**`run_worker_first = true` is load-bearing.** Without it the asset layer answers the relay,
+blob and pointer routes before the Worker sees them, and publishing fails against 404s.
+
+**Fields after a `[[table]]` belong to that table.** `workers_dev = true` written below
+`[[r2_buckets]]` is read as `r2_buckets[0].workers_dev`, and wrangler only warns. Put
+top-level keys above the first table.
+
+**Browser storage is per origin, so there is one editing origin.** Two hosts that both run
+the editor are two drives in two storages; they drift, and only one of them is the one you
+published. So the editor belongs to the host readers use, and the second deployment exists
+for the pointer, not for people.
+
+**The ticket secret has to be on the host you publish from, and the same on both.** A ticket
+is an HMAC the other side verifies, so it is one value in two deployments:
+
+```bash
+openssl rand -hex 32 | npx wrangler secret put TICKET_SECRET --config wrangler.draft.toml
+# the same value again -- not a second one
+openssl rand -hex 32 | npx wrangler secret put TICKET_SECRET --config wrangler.prod.toml
+```
+
+Missing it answers `503: TICKET_SECRET is not set on this server`, which reads as a broken
+site rather than as a missing secret.
+
+**A Cloudflare OAuth client belongs to one redirect URI**, so one client per host you sign in
+on. Name them after the host: four clients called "Wiki3 Publish" cannot be told apart, and
+the callback URI is the only field that distinguishes them.
+
+**A popup opened from a timer is a popup the browser blocks.** Publishing after a save runs
+from a debounce timer, so it cannot start a consent flow. Publish unattended only when the
+tab already holds a session; otherwise say so, and let a click be the gesture.
+
+**Going live should be a pointer copy.** A second full publish re-reads the drive, re-renders
+and re-uploads, and puts whatever the drive holds now live rather than what was reviewed.
+`POST /site/promote` costs one request and moves exactly the reviewed tree.
+
+**`@lumino/widgets` in JupyterLite's shared scope is older than JupyterLab's.** It has no
+`Menu.addGroup`. A plugin that throws in `activate` disables every feature it registers,
+silently: read the console before believing a feature "does not work".
+
+**Federated extensions must not bundle `apputils`.** Two copies mean two token identities,
+and a dialog opened against the wrong one never appears. Take `showDialog`, `Dialog`,
+`Notification` and `IStatusBar` from the shared scope, and expect `app.statusBar` to be
+absent: inject `IStatusBar`, and fall back to joining
+`#jp-main-statusbar .jp-StatusBar-Left`.
+
+**Settings need a schema at `schemas/<package>/<plugin>.json`, copied by the build.** Without
+it `settingRegistry.load()` rejects and the settings do not exist; with it they appear in the
+Settings Editor and can be overridden per deployment in `overrides.json`.
+
+**esbuild does not rewrite `new URL('*.wasm', import.meta.url)`** inside `minijinja-js`, so
+the renderer needs `minijinja_js_bg.wasm` copied next to it, or it dies with
+`WebAssembly.instantiate(): expected magic word`.
+
+**Unhashed extension bundles go stale.** `"load": "index.js"` plus caching gives new HTML
+with old JavaScript. Version what can be versioned (`/wiki3/engine.js?v=<ENGINE_VERSION>`)
+and hard-reload when something "does not work" after a deploy.
+
+**A template must not carry a deployment's values.** `SITE_PUBLISHERS`, `BLOB_PUBLIC_URL` and
+the Worker name are per-deployment; leaving ours in the config the deploy button reads would
+hand every new site an owner its own account cannot sign in as.
+
+**Storing pages by hash is what makes the rest cheap.** An unchanged page is never re-uploaded,
+a tree names the whole site in one sha256, and a publish is "upload what is missing, then
+write one key". Everything above assumes that.
