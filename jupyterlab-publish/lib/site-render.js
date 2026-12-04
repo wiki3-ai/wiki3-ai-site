@@ -10,8 +10,8 @@
  * writes a published one, differing only in the template it is handed. Anything else
  * would be a second definition of what a notebook looks like.
  */
-import { SITE_STYLE, SITE_TEMPLATE, asPreview, escapeHtml, indexDocument, navHtml, } from './site-chrome';
-import { THEME_HREF } from './site-theme';
+import { SITE_TEMPLATE, asPreview, escapeHtml, indexDocument, navHtml, } from './site-chrome';
+import { PAGE_STYLESHEETS } from './site-theme';
 import { sha256Hex } from './site-cache';
 import { loadRenderer } from './renderer';
 // ---- paths -----------------------------------------------------------------
@@ -144,7 +144,7 @@ function indexFor(dir, notebooks) {
     });
     const html = indexDocument({
         title,
-        themeHref: THEME_HREF,
+        stylesheets: PAGE_STYLESHEETS,
         nav,
         body: `<h1>${escapeHtml(title)}</h1>\n${body}`,
     });
@@ -229,14 +229,14 @@ export async function renderSite(options) {
         // comes from the exporter, with a template that adds the site's own navigation.
         const html = await renderer.renderNotebook(content, siteSettings(), {
             page_title: title,
-            theme_href: THEME_HREF,
+            stylesheets: PAGE_STYLESHEETS,
+            content_class: 'wiki-main',
             nav_html: navHtml({
                 title,
                 crumbs: breadcrumbsFor(dir),
                 actions: actionsFor(path),
                 publishPath: pagePathOf(path),
             }),
-            site_style: SITE_STYLE,
         });
         const notebook = {
             path,

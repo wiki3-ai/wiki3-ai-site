@@ -1,8 +1,8 @@
-/* JupyterLab's own stylesheet, as nbconvert inlined it into every page.
-   Taken verbatim from this repository's last nbconvert build
-   (docs/wiki/map.html): the theme, the notebook CSS, the print rules and the
-   mermaid rules, in that order. Pygments is not included -- Shiki writes its own
-   colours inline -- and nothing here is bespoke. */
+/* JupyterLab's component stylesheet: cells, input and output areas, rendered HTML.
+   Taken verbatim from this repository's last nbconvert build (docs/wiki/map.html),
+   which inlined it into every page. It also carries the light theme's default
+   variables, so it is loaded before the theme links, which then win in either scheme.
+   Pygments is not included: Shiki writes its own colours inline. */
 /*-----------------------------------------------------------------------------
 | Copyright (c) Jupyter Development Team.
 | Distributed under the terms of the Modified BSD License.

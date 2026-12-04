@@ -13,14 +13,13 @@
 
 import {
   Action,
-  SITE_STYLE,
   SITE_TEMPLATE,
   asPreview,
   escapeHtml,
   indexDocument,
   navHtml,
 } from './site-chrome';
-import { THEME_HREF } from './site-theme';
+import { PAGE_STYLESHEETS } from './site-theme';
 import { NotebookRecord, sha256Hex } from './site-cache';
 import { Renderer, TemplateSettings, loadRenderer } from './renderer';
 import type { BundleFile } from './wiki3-publish';
@@ -244,7 +243,7 @@ function indexFor(dir: string, notebooks: Entry[]): RenderedPage {
   });
   const html = indexDocument({
     title,
-    themeHref: THEME_HREF,
+    stylesheets: PAGE_STYLESHEETS,
     nav,
     body: `<h1>${escapeHtml(title)}</h1>\n${body}`,
   });
@@ -338,14 +337,14 @@ export async function renderSite(options: SiteRenderOptions): Promise<RenderedSi
     // comes from the exporter, with a template that adds the site's own navigation.
     const html = await renderer.renderNotebook(content, siteSettings(), {
       page_title: title,
-      theme_href: THEME_HREF,
+      stylesheets: PAGE_STYLESHEETS,
+      content_class: 'wiki-main',
       nav_html: navHtml({
         title,
         crumbs: breadcrumbsFor(dir),
         actions: actionsFor(path),
         publishPath: pagePathOf(path),
       }),
-      site_style: SITE_STYLE,
     });
     const notebook: RenderedNotebook = {
       path,

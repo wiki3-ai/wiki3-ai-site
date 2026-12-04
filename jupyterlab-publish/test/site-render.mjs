@@ -129,7 +129,10 @@ check('the root index lists the notebook', rootIndex.includes('href="map.html"')
 check('the root index links the folder', rootIndex.includes('href="./notes/index.html"'));
 check('the nested index lists its notebooks only',
   page('/wiki/notes/index.html').text.includes('href="one.html"') && !page('/wiki/notes/index.html').text.includes('map.html'));
-check('an index links JupyterLab\'s stylesheet', rootIndex.includes('/static/notebook-theme.css'));
+check('an index links the addon\'s stylesheets',
+  ['/static/jupyterlab.css', '/static/wiki.css', 'theme-light-extension']
+    .every((href) => rootIndex.includes(href)),
+  rootIndex.slice(0, 400));
 const indexScripts = rootIndex.match(/<script[^>]*>/g) || [];
 check('an index carries the site enhancement and nothing else',
   indexScripts.length === 1 && indexScripts[0].includes('/static/wiki_behavior.js') &&

@@ -12,8 +12,8 @@
  * synced.
  */
 
-import { SITE_STYLE, SITE_TEMPLATE } from './site-chrome';
-import { THEME_VERSION } from './site-theme';
+import { SITE_TEMPLATE } from './site-chrome';
+import { PAGE_STYLESHEETS, THEME_VERSION } from './site-theme';
 
 /** The template settings the exporter understands. */
 export interface TemplateSettings {
@@ -50,7 +50,8 @@ export function rendererUrl(): string {
 export async function rendererIdentitySource(): Promise<string> {
   const { RENDERER_VERSION } = await loadRenderer();
   // The theme stylesheet is a file this build ships, so its version is ours to bump.
-  return `${RENDERER_VERSION}\n${THEME_VERSION}\n${SITE_STYLE}\n${SITE_TEMPLATE}`;
+  const sheets = PAGE_STYLESHEETS.map((sheet) => `${sheet.href} ${sheet.media ?? ''}`).join('\n');
+  return `${RENDERER_VERSION}\n${THEME_VERSION}\n${sheets}\n${SITE_TEMPLATE}`;
 }
 
 let pending: Promise<Renderer> | null = null;

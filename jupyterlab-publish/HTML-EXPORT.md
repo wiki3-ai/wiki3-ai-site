@@ -41,10 +41,19 @@ have silently changed appearance before.
 Its pipeline is `remark` → `rehype` (+ raw, MathJax, Shiki) → `rehype-stringify`, assembled
 into a document by a `minijinja` template (`src/template.html.j2`). The template emits
 JupyterLab's own class names (`jp-Cell`, `jp-InputArea`, `jp-RenderedHTMLCommon`, …), so the
-page is styled by JupyterLab's stylesheet rather than by anything written here:
-`jupyterlite_wiki_addon/static/notebook-theme.css`, copied from this repository's last
-nbconvert build and shipped at `/static/notebook-theme.css`. A site links it; a standalone
-export inlines it, so the file carries its own styling.
+page is styled by JupyterLab's stylesheets rather than by anything written here. All three
+are shipped by the addon and were taken from the nbconvert-era build, in this order:
+
+| file | what it is |
+|---|---|
+| `/static/wiki.css` | the toolbar and index styling from the addon's own page template |
+| `/static/jupyterlab-pygments.css` | JupyterLab's Pygments stylesheet: the code block's fill |
+| `/static/jupyterlab.css` | JupyterLab's component CSS, as nbconvert inlined it |
+
+The theme *variables* for each colour scheme are linked from
+`/build/themes/@jupyterlab/theme-{light,dark}-extension/index.css`, scoped by media query.
+A site links all of these; a standalone export inlines them, so the file carries its own
+styling.
 
 ### What was fixed in the fork
 

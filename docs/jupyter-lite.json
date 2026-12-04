@@ -78,7 +78,7 @@
       },
       {
         "extension": "./extension",
-        "load": "static/remoteEntry.b67a5a64b6925598.js",
+        "load": "static/remoteEntry.492762d672d67894.js",
         "name": "jupyterlite-html-exporter",
         "style": "./style"
       }

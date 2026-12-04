@@ -35,17 +35,20 @@ class WikiPageAddon(BaseAddon):
             ],
         )
 
-        # JupyterLab's own stylesheet, so that a published page is styled by the theme
-        # the editor is styled by rather than by anything written here.
-        theme_src = Path(__file__).parent / "static" / "notebook-theme.css"
-        theme_dest = manager.output_dir / "static" / "notebook-theme.css"
+        # The two stylesheets a page is made of, both taken from what already existed:
+        # JupyterLab's component CSS as nbconvert inlined it, and the toolbar styling from
+        # the addon template that produced the nbconvert-era pages. A page links these, so
+        # nothing about how it looks is written into the browser bundle.
+        for name in ("wiki.css", "jupyterlab-pygments.css", "jupyterlab.css"):
+            asset_src = Path(__file__).parent / "static" / name
+            asset_dest = manager.output_dir / "static" / name
 
-        yield self.task(
-            name="copy:notebook-theme.css",
-            doc="copy JupyterLab's stylesheet to static",
-            file_dep=[theme_src],
-            targets=[theme_dest],
-            actions=[
-                (self.copy_one, [theme_src, theme_dest]),
-            ],
-        )
+            yield self.task(
+                name=f"copy:{name}",
+                doc=f"copy {name} to static",
+                file_dep=[asset_src],
+                targets=[asset_dest],
+                actions=[
+                    (self.copy_one, [asset_src, asset_dest]),
+                ],
+            )

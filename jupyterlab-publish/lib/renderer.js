@@ -11,8 +11,8 @@
  * startup path; nothing renders until a notebook is saved or the site is
  * synced.
  */
-import { SITE_STYLE, SITE_TEMPLATE } from './site-chrome';
-import { THEME_VERSION } from './site-theme';
+import { SITE_TEMPLATE } from './site-chrome';
+import { PAGE_STYLESHEETS, THEME_VERSION } from './site-theme';
 /** Where the compiled renderer sits, relative to the app root. */
 export function rendererUrl() {
     const base = document.body?.dataset?.baseUrl || '/';
@@ -28,7 +28,8 @@ export function rendererUrl() {
 export async function rendererIdentitySource() {
     const { RENDERER_VERSION } = await loadRenderer();
     // The theme stylesheet is a file this build ships, so its version is ours to bump.
-    return `${RENDERER_VERSION}\n${THEME_VERSION}\n${SITE_STYLE}\n${SITE_TEMPLATE}`;
+    const sheets = PAGE_STYLESHEETS.map((sheet) => `${sheet.href} ${sheet.media ?? ''}`).join('\n');
+    return `${RENDERER_VERSION}\n${THEME_VERSION}\n${sheets}\n${SITE_TEMPLATE}`;
 }
 let pending = null;
 /**
