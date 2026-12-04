@@ -34,13 +34,19 @@ inputs to the same upload.
 | Content-addressed store in the tab (OPFS, SHA-256 keys, lazy reads) | `public/blobs.js` | done |
 | Blob server (BUD-01/02/06/11/12, R2) on `/blossom` | `blossom.js`, `blossom-r2.js` | done |
 | Writes authorised by the Cloudflare session (`Ticket`) | `/blossom/ticket` | done |
-| Publish as `path -> sha256` manifest + reader Worker | `public/manifest.js`, `public/publish.js` | done |
+| Publish as `path -> sha256` manifest + reader Worker | `public/manifest.js`, `public/engine.js` | done |
 | Site survives closing the tab (bytes in R2, reader on the edge) | Cloudflare | done |
+| Publish from inside the editor (no second window) | `jupyterlab-publish` → `/wiki3/engine.js` | done |
+| One-time OAuth client for an origin | `/wiki3/setup` | done |
 | Handing a generated site to the tab | `window.postMessage({type:"wiki3-mount"})` | done |
 
-The last row is the integration seam: whatever generates the HTML posts
-`{type:"wiki3-mount", files:[{path, text} | {path, base64}]}` to the control page, which
-mounts it in the store and serves/publishes it like any dragged folder. `?allow=<origin>`
+The publish seam is `/wiki3/engine.js` (built from `public/engine.js` by
+`build-engine.sh`). The extension renders the notebook, then calls
+`publishSite({files, options})` in the page it is already in: same origin as `/blossom`
+and `/host/api/*`, no second window, no `postMessage`.
+
+`window.postMessage({type:"wiki3-mount", files})` still exists for the control page, which
+mounts a dragged folder in the store and serves it like any other file. `?allow=<origin>`
 widens the accepted senders beyond the page's own origin.
 
 ## Generating the HTML

@@ -270,3 +270,15 @@ export async function openStore({ dir = "wiki3-site" } = {}) {
   await store.hydrate();
   return store;
 }
+
+/**
+ * A store that lives only for this page session.
+ *
+ * Publishing a single rendered page wants content addressing (hash servers as the
+ * identity, dedupe is free) but not persistence: the page is re-rendered on every
+ * publish, and writing it into the shared OPFS store would overwrite the mounted site's
+ * `/index.html` with whichever notebook was published last.
+ */
+export function memoryStore() {
+  return createStore(memoryBackend());
+}

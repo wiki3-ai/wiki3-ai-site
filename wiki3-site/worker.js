@@ -44,6 +44,177 @@ const CALLBACK = `<!doctype html>
 </script>
 </body></html>`;
 
+// Registering an OAuth client needs the "OAuth Client Write" account role, which an API
+// token can carry but a browser session cannot be granted. So this is the one step that
+// involves pasting a token: it creates the client (or picks an existing one), and the
+// only thing it keeps is the public client ID.
+const SETUP = `<!doctype html>
+<html><head><meta charset="utf-8"><title>Publisher setup — wiki3</title>
+<style>
+ body{font-family:system-ui;margin:0;padding:2rem;max-width:40rem;line-height:1.5;color:#111}
+ h1{font-size:1.2rem;margin:0 0 .25rem} p.lede{opacity:.75;margin:0 0 1.5rem}
+ label{display:block;font-size:.85rem;margin:1rem 0 .25rem;font-weight:600}
+ input{width:100%;padding:.45rem .55rem;border:1px solid #ccc;border-radius:5px;font:inherit}
+ .hint{font-size:.8rem;opacity:.7;margin:.25rem 0 0}
+ button{margin:.75rem .5rem 0 0;padding:.45rem 1rem;border:1px solid #bbb;border-radius:5px;
+        background:#f4f4f4;font:inherit;cursor:pointer}
+ button.primary{background:#176b4a;border-color:#176b4a;color:#fff}
+ button[disabled]{opacity:.5;cursor:progress}
+ code{overflow-wrap:anywhere;background:#f6f6f6;padding:.1rem .3rem;border-radius:3px}
+ #status{margin-top:1rem;font-size:.9rem} #status[data-state=error]{color:#a11}
+ #clients div{border-top:1px solid #eee;padding:.6rem 0;font-size:.85rem}
+</style></head><body>
+<h1>Publisher setup</h1>
+<p class="lede">One time. Creates the OAuth client this site publishes with, and stores its
+public ID in this browser. Nothing secret is kept.</p>
+
+<label for="token">Cloudflare API token <span class="hint">(permission: Account → OAuth Clients → Edit)</span></label>
+<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="paste a token">
+
+<label for="account">Account ID</label>
+<input id="account" autocomplete="off" spellcheck="false" placeholder="32 hex characters">
+<p class="hint">Needed when the token is scoped to one account, which is normal.</p>
+
+<div>
+  <button id="create" class="primary" type="button">Create the client</button>
+  <button id="list" type="button">List existing clients</button>
+  <button id="save" type="button">Save a client ID by hand</button>
+</div>
+
+<label for="client">Client ID</label>
+<input id="client" autocomplete="off" spellcheck="false" placeholder="32 hex characters">
+<p class="hint">Redirect URI for this origin: <code id="redirect"></code></p>
+
+<p id="status" role="status"></p>
+<div id="clients"></div>
+
+<script>
+  const \$ = (id) => document.getElementById(id);
+  const KEY = "wiki3.publish";
+  const isId = (s) => /^[0-9a-f]{32}\$/i.test(s);
+  const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+
+  \$("redirect").textContent = location.origin + "/host/oauth-callback";
+  \$("client").value = saved.clientId || "";
+  \$("account").value = saved.accountId || "";
+
+  function setStatus(text, isError) {
+    \$("status").textContent = text;
+    \$("status").dataset.state = isError ? "error" : "ok";
+  }
+
+  async function relay(path, init) {
+    const res = await fetch("/host/api" + path, init);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.success === false) {
+      const detail = (data.errors || []).map((e) => e.message).join("; ");
+      throw new Error(detail || data.error || "request failed (" + res.status + ")");
+    }
+    return data.result;
+  }
+
+  const auth = () => ({ authorization: "Bearer " + \$("token").value.trim() });
+
+  async function accountId() {
+    const typed = \$("account").value.trim();
+    if (isId(typed)) return typed;
+    const accounts = await relay("/accounts", { headers: auth() }).catch(() => []);
+    return accounts[0]?.id || "";
+  }
+
+  function keep(patch) {
+    // Re-read rather than reuse the snapshot above: two saves in a row must not drop
+    // the account ID the first one stored.
+    let current = {};
+    try { current = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (error) { current = {}; }
+    localStorage.setItem(KEY, JSON.stringify({ ...current, ...patch }));
+    Object.assign(saved, patch);
+  }
+
+  \$("create").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    setStatus("Creating the OAuth client…");
+    try {
+      const account = await accountId();
+      if (!account) throw new Error("Enter your Account ID — a token scoped to one account cannot list them.");
+      const client = await relay("/oauth-client?account=" + account, {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify({
+          client_name: "wiki3 publish",
+          client_uri: location.origin,
+          grant_types: ["authorization_code"],
+          response_types: ["code"],
+          token_endpoint_auth_method: "none",
+          redirect_uris: [location.origin + "/host/oauth-callback"],
+          scopes: ["workers-scripts.write", "workers-scripts.read", "account-settings.read"],
+        }),
+      });
+      const clientId = client.client_id || client.id;
+      \$("client").value = clientId;
+      keep({ clientId, accountId: account });
+      \$("token").value = "";
+      const scopes = client.scopes || [];
+      setStatus(scopes.length
+        ? "Created " + clientId + " with " + scopes.length + " scope(s). Press Publish in the editor."
+        : "Created " + clientId + " but with 0 scopes — open it in OAuth clients, add the three scopes, save.",
+        !scopes.length);
+    } catch (error) {
+      setStatus(String(error.message || error), true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  \$("list").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    const list = \$("clients");
+    list.replaceChildren();
+    setStatus("Listing clients…");
+    try {
+      const account = await accountId();
+      if (!account) throw new Error("Enter your Account ID — a token scoped to one account cannot list them.");
+      const clients = (await relay("/oauth-clients?account=" + account, { headers: auth() })) || [];
+      if (!clients.length) {
+        setStatus("No clients exist in this account yet — create one above.");
+        return;
+      }
+      for (const client of clients) {
+        const row = document.createElement("div");
+        const id = client.client_id || client.id;
+        const redirects = (client.redirect_uris || []).join(", ") || "(no redirect URIs)";
+        const pick = document.createElement("button");
+        pick.type = "button";
+        pick.textContent = "Use this";
+        pick.style.cssText = "margin:0 0 0 .5rem;padding:.15rem .6rem";
+        pick.addEventListener("click", () => {
+          \$("client").value = id;
+          keep({ clientId: id, accountId: account });
+          setStatus("Saved " + (client.client_name || id) + ". Press Publish in the editor.");
+        });
+        row.append((client.client_name || "(unnamed)") + " — " + id + " — redirect: " + redirects);
+        row.append(pick);
+        list.append(row);
+      }
+      setStatus("Found " + clients.length + " client(s). The one that works has redirect " + location.origin + "/host/oauth-callback.");
+    } catch (error) {
+      setStatus(String(error.message || error), true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  \$("save").addEventListener("click", () => {
+    const clientId = \$("client").value.trim();
+    if (!isId(clientId)) return setStatus("That is not a client ID — 32 hex characters, not a name.", true);
+    keep({ clientId, accountId: isId(\$("account").value.trim()) ? \$("account").value.trim() : saved.accountId });
+    setStatus("Saved. Press Publish in the editor.");
+  });
+</script>
+</body></html>`;
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -54,6 +225,14 @@ export default {
 
     if (url.pathname === "/host/oauth-callback") {
       return new Response(CALLBACK, {
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
+
+    // One-time publisher setup, served here rather than as a static file so that the
+    // redirect URI it registers is always this origin's.
+    if (url.pathname === "/wiki3/setup") {
+      return new Response(SETUP, {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       });
     }

@@ -158,26 +158,36 @@ const container = {
                                 showSettingsDialog(loadSettings(), saveSettings);
                             }
                         });
-                        // Browser-hosted publishing: render the notebook and hand the files to the
-                        // control page, which stores them content-addressed and publishes them.
+                        // Browser-hosted publishing: render the notebook and publish it from this
+                        // page. Nothing is handed to another window -- the engine runs here.
                         const wiki3CommandId = 'wiki3-publish:publish-to-wiki3';
                         app.commands.addCommand(wiki3CommandId, {
-                            label: 'Publish notebook to wiki3 (browser)',
-                            caption: 'Render this notebook to static HTML and publish it from the browser',
+                            label: 'Publish page',
+                            caption: 'Render this notebook to static HTML and publish it from this browser',
                             execute: async () => {
                                 const current = tracker.currentWidget;
                                 if (!current) {
                                     alert('No notebook is currently open');
                                     return;
                                 }
+                                const progress = showPublishProgress(current.context?.path || 'notebook');
                                 try {
                                     const settings = loadSettings();
-                                    const result = await publishNotebook(current, { host: settings.wiki3Host });
-                                    console.log('[wiki3-publish] mounted', result.count, 'file(s) for', result.title);
+                                    const result = await publishNotebook(current, {
+                                        workerName: settings.wiki3WorkerName || undefined,
+                                        domain: settings.wiki3Domain || undefined,
+                                        onStatus: (text) => progress.setStatus(text),
+                                        onLog: (text) => console.log('[wiki3-publish]', text),
+                                    });
+                                    console.log('[wiki3-publish] published', result.url, `(${result.files} file(s), ${result.uploaded} new blob(s))`);
+                                    progress.done(result);
                                 }
                                 catch (err) {
+                                    const message = String(err?.message || err);
                                     console.error('[wiki3-publish] wiki3 publish error:', err);
-                                    alert(`Publishing failed: ${err?.message || err}`);
+                                    // "no client configured" and "that client is gone" are both fixed by
+                                    // the same one-time page, so offer it rather than describing it.
+                                    progress.fail(message, /client|oauth/i.test(message));
                                 }
                             },
                             isEnabled: () => tracker.currentWidget !== null
@@ -277,6 +287,84 @@ const container = {
     },
     sharedScope: null
 };
+// Progress and result for a publish. A plain overlay rather than a <dialog> or
+// apputils.Notification: the federated apputils does not reliably expose either, and a
+// publish that fails silently because its own UI was missing is the worst outcome.
+function showPublishProgress(subject) {
+    const overlay = document.createElement('div');
+    overlay.setAttribute('role', 'dialog');
+    overlay.style.cssText =
+        'position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;' +
+            'background:rgba(0,0,0,.45)';
+    const panel = document.createElement('div');
+    panel.style.cssText =
+        'background:var(--jp-layout-color1,#fff);color:var(--jp-ui-font-color1,#111);border-radius:8px;' +
+            'padding:20px 24px;width:min(32rem,calc(100vw - 2rem));box-shadow:0 10px 40px rgba(0,0,0,.3);' +
+            'font:13px/1.6 system-ui,sans-serif';
+    const title = document.createElement('h3');
+    title.textContent = `Publishing ${subject}`;
+    title.style.cssText = 'margin:0 0 12px;font-size:15px';
+    // The engine reports what it is doing, so this line is the whole progress bar.
+    const status = document.createElement('p');
+    status.textContent = 'Starting…';
+    status.style.cssText = 'margin:0 0 16px;opacity:.85';
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+    panel.append(title, status, actions);
+    overlay.append(panel);
+    document.body.append(overlay);
+    const close = () => overlay.remove();
+    const addButton = (label, onClick, primary = false) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        button.className = primary ? 'jp-mod-accept' : '';
+        button.style.cssText =
+            'padding:5px 12px;border-radius:4px;border:1px solid var(--jp-border-color1,#ccc);' +
+                'background:var(--jp-layout-color2,#eee);cursor:pointer;font:inherit';
+        button.addEventListener('click', onClick);
+        actions.append(button);
+        return button;
+    };
+    const note = (text) => {
+        const line = document.createElement('p');
+        line.style.cssText = 'margin:0 0 10px';
+        line.textContent = text;
+        panel.insertBefore(line, actions);
+        return line;
+    };
+    return {
+        setStatus(text) {
+            status.textContent = text;
+        },
+        done(result) {
+            title.textContent = 'Published';
+            status.textContent = '';
+            note(`${result.workerName} → ${result.account}: ${result.files} file(s), ` +
+                `${result.blobs} blob(s), ${result.uploaded} new upload(s).`);
+            if (result.domainError)
+                note(`Custom domain not attached: ${result.domainError}`);
+            const href = result.url || result.workerUrl;
+            const link = document.createElement('a');
+            link.href = href || 'https://dash.cloudflare.com/?to=/:account/workers-and-pages';
+            link.textContent = href || 'Open Workers & Pages';
+            link.target = '_blank';
+            link.rel = 'noopener';
+            link.style.cssText = 'display:block;margin:0 0 14px;color:#176b4a;word-break:break-all';
+            panel.insertBefore(link, actions);
+            addButton('Close', close, true);
+        },
+        fail(message, needsSetup) {
+            title.textContent = 'Publish failed';
+            status.textContent = message;
+            status.style.opacity = '1';
+            if (needsSetup) {
+                addButton('Open setup', () => window.open('/wiki3/setup', 'wiki3-setup'), true);
+            }
+            addButton(needsSetup ? 'Cancel' : 'Close', close, !needsSetup);
+        },
+    };
+}
 // Settings dialog
 function showSettingsDialog(currentSettings, onSave) {
     const dialog = document.createElement('dialog');

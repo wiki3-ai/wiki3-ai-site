@@ -149,9 +149,13 @@ export async function lockServer({ server = "/blossom", signer } = {}) {
 
 // Upload every blob the server does not already have. Resolves with counts rather than
 // throwing, so a partial backup still reports what happened.
-export async function backup({ store, server = "/blossom", signer, onProgress, lock = false } = {}) {
+//
+// `hashes` narrows the upload to the blobs of one publish (hash -> { size, type }). Without
+// it the whole store goes, which is what a backup of the mounted site wants and what
+// publishing a single page does not: the store also holds the tooling's own leftovers.
+export async function backup({ store, server = "/blossom", signer, onProgress, lock = false, hashes } = {}) {
   const base = (server || "/blossom").replace(/\/+$/, "");
-  const unique = await store.uniqueHashes();
+  const unique = hashes || (await store.uniqueHashes());
 
   // Cloudflare login first: it is the identity that works from any browser. The
   // local Nostr key is the fallback when there is no session (a manual backup).

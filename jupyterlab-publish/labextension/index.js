@@ -1384,53 +1384,28 @@ pre code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 footer.source{margin-top:3rem;color:var(--muted);font-size:.85rem;text-align:center}
 `;
 
-  // lib/wiki3-host.js
-  var DEFAULT_HOST = "https://wiki3-browser-origin.jim-2ad.workers.dev";
-  function openControlPage({ host = DEFAULT_HOST, allowOrigin = location.origin, timeoutMs = 2e4 } = {}) {
-    const url = new URL("/host/", host);
-    url.searchParams.set("allow", allowOrigin);
-    const popup = window.open(url.toString(), "wiki3-publish-host", "width=560,height=820");
-    if (!popup) {
-      return Promise.reject(new Error("The wiki3 publishing window was blocked. Allow popups for this site and try again."));
+  // lib/wiki3-publish.js
+  var ENGINE_PATH = "/wiki3/engine.js";
+  var ENGINE_VERSION = "0.3.1";
+  var enginePromise = null;
+  function loadEngine() {
+    if (!enginePromise) {
+      const url = `${location.origin}${ENGINE_PATH}?v=${ENGINE_VERSION}`;
+      enginePromise = import(url).catch((error) => {
+        enginePromise = null;
+        throw new Error(`Could not load the publish engine from ${ENGINE_PATH} (${error?.message || error}). This notebook has to be published from the wiki3 site itself.`);
+      });
     }
-    return new Promise((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        window.removeEventListener("message", onMessage);
-        reject(new Error("The wiki3 publishing window did not become ready. Reload it and try again."));
-      }, timeoutMs);
-      const onMessage = (event) => {
-        if (event.source !== popup || event.data?.type !== "wiki3-ready")
-          return;
-        window.clearTimeout(timer);
-        window.removeEventListener("message", onMessage);
-        resolve(popup);
-      };
-      window.addEventListener("message", onMessage);
-    });
+    return enginePromise;
   }
-  function sendBundle(popup, files, { timeoutMs = 3e4 } = {}) {
-    return new Promise((resolve, reject) => {
-      const id = `mount-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      const timer = window.setTimeout(() => {
-        window.removeEventListener("message", onMessage);
-        reject(new Error("The publishing window did not confirm the upload."));
-      }, timeoutMs);
-      const onMessage = (event) => {
-        if (event.source !== popup || event.data?.type !== "wiki3-mount-done" || event.data.id !== id)
-          return;
-        window.clearTimeout(timer);
-        window.removeEventListener("message", onMessage);
-        resolve({ count: event.data.count, files: event.data.files || [] });
-      };
-      window.addEventListener("message", onMessage);
-      popup.postMessage({ type: "wiki3-mount", id, files }, new URL(popup.location.origin).origin);
+  async function publishFiles(files, options = {}) {
+    const engine = await loadEngine();
+    return engine.publishSite({
+      files,
+      options,
+      onStatus: options.onStatus,
+      onLog: options.onLog
     });
-  }
-  async function publishToHost(files, options = {}) {
-    const popup = await openControlPage(options);
-    const result = await sendBundle(popup, files);
-    popup.focus();
-    return result;
   }
 
   // lib/notebook-publish.js
@@ -1466,8 +1441,9 @@ footer.source{margin-top:3rem;color:var(--muted);font-size:.85rem;text-align:cen
     return { files, title, path };
   }
   async function publishNotebook(panel, options = {}) {
+    options.onStatus?.("Rendering the notebook\u2026");
     const { files, title } = await exportNotebook(panel);
-    const result = await publishToHost(files, options);
+    const result = await publishFiles(files, { ...options, workerName: options.workerName || title });
     return { ...result, title };
   }
 
@@ -1605,21 +1581,29 @@ footer.source{margin-top:3rem;color:var(--muted);font-size:.85rem;text-align:cen
               });
               const wiki3CommandId = "wiki3-publish:publish-to-wiki3";
               app.commands.addCommand(wiki3CommandId, {
-                label: "Publish notebook to wiki3 (browser)",
-                caption: "Render this notebook to static HTML and publish it from the browser",
+                label: "Publish page",
+                caption: "Render this notebook to static HTML and publish it from this browser",
                 execute: async () => {
                   const current = tracker.currentWidget;
                   if (!current) {
                     alert("No notebook is currently open");
                     return;
                   }
+                  const progress = showPublishProgress(current.context?.path || "notebook");
                   try {
                     const settings = loadSettings();
-                    const result = await publishNotebook(current, { host: settings.wiki3Host });
-                    console.log("[wiki3-publish] mounted", result.count, "file(s) for", result.title);
+                    const result = await publishNotebook(current, {
+                      workerName: settings.wiki3WorkerName || void 0,
+                      domain: settings.wiki3Domain || void 0,
+                      onStatus: (text) => progress.setStatus(text),
+                      onLog: (text) => console.log("[wiki3-publish]", text)
+                    });
+                    console.log("[wiki3-publish] published", result.url, `(${result.files} file(s), ${result.uploaded} new blob(s))`);
+                    progress.done(result);
                   } catch (err) {
+                    const message = String(err?.message || err);
                     console.error("[wiki3-publish] wiki3 publish error:", err);
-                    alert(`Publishing failed: ${err?.message || err}`);
+                    progress.fail(message, /client|oauth/i.test(message));
                   }
                 },
                 isEnabled: () => tracker.currentWidget !== null
@@ -1713,6 +1697,72 @@ footer.source{margin-top:3rem;color:var(--muted);font-size:.85rem;text-align:cen
     },
     sharedScope: null
   };
+  function showPublishProgress(subject) {
+    const overlay = document.createElement("div");
+    overlay.setAttribute("role", "dialog");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)";
+    const panel = document.createElement("div");
+    panel.style.cssText = "background:var(--jp-layout-color1,#fff);color:var(--jp-ui-font-color1,#111);border-radius:8px;padding:20px 24px;width:min(32rem,calc(100vw - 2rem));box-shadow:0 10px 40px rgba(0,0,0,.3);font:13px/1.6 system-ui,sans-serif";
+    const title = document.createElement("h3");
+    title.textContent = `Publishing ${subject}`;
+    title.style.cssText = "margin:0 0 12px;font-size:15px";
+    const status = document.createElement("p");
+    status.textContent = "Starting\u2026";
+    status.style.cssText = "margin:0 0 16px;opacity:.85";
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;gap:8px;justify-content:flex-end";
+    panel.append(title, status, actions);
+    overlay.append(panel);
+    document.body.append(overlay);
+    const close = () => overlay.remove();
+    const addButton = (label, onClick, primary = false) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.className = primary ? "jp-mod-accept" : "";
+      button.style.cssText = "padding:5px 12px;border-radius:4px;border:1px solid var(--jp-border-color1,#ccc);background:var(--jp-layout-color2,#eee);cursor:pointer;font:inherit";
+      button.addEventListener("click", onClick);
+      actions.append(button);
+      return button;
+    };
+    const note = (text) => {
+      const line = document.createElement("p");
+      line.style.cssText = "margin:0 0 10px";
+      line.textContent = text;
+      panel.insertBefore(line, actions);
+      return line;
+    };
+    return {
+      setStatus(text) {
+        status.textContent = text;
+      },
+      done(result) {
+        title.textContent = "Published";
+        status.textContent = "";
+        note(`${result.workerName} \u2192 ${result.account}: ${result.files} file(s), ${result.blobs} blob(s), ${result.uploaded} new upload(s).`);
+        if (result.domainError)
+          note(`Custom domain not attached: ${result.domainError}`);
+        const href = result.url || result.workerUrl;
+        const link = document.createElement("a");
+        link.href = href || "https://dash.cloudflare.com/?to=/:account/workers-and-pages";
+        link.textContent = href || "Open Workers & Pages";
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.style.cssText = "display:block;margin:0 0 14px;color:#176b4a;word-break:break-all";
+        panel.insertBefore(link, actions);
+        addButton("Close", close, true);
+      },
+      fail(message, needsSetup) {
+        title.textContent = "Publish failed";
+        status.textContent = message;
+        status.style.opacity = "1";
+        if (needsSetup) {
+          addButton("Open setup", () => window.open("/wiki3/setup", "wiki3-setup"), true);
+        }
+        addButton(needsSetup ? "Cancel" : "Close", close, !needsSetup);
+      }
+    };
+  }
   function showSettingsDialog(currentSettings, onSave) {
     const dialog = document.createElement("dialog");
     dialog.className = "wiki3-dialog wiki3-settings-dialog";

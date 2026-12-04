@@ -1,12 +1,13 @@
 /**
- * Export the open notebook and hand it to the browser-origin control page.
+ * Export the open notebook and publish it from this page.
  *
  * Rendering goes through the panel's own rendermime, which is why the exported page
- * looks like the notebook instead of a second-rate re-implementation of it.
+ * looks like the notebook instead of a second-rate re-implementation of it. Uploading
+ * and deploying are the engine's job -- this module only produces the files.
  */
 
 import { cellsToHtml, wrapHtml, NOTEBOOK_CSS, CellSource } from './notebook-html';
-import { publishToHost, BundleFile, MountResult, OpenOptions } from './wiki3-host';
+import { publishFiles, BundleFile, Wiki3Options, Wiki3Result } from './wiki3-publish';
 
 /**
  * The little that `renderModel` reads from a MIME model. Constructing this instead of
@@ -51,8 +52,9 @@ export async function exportNotebook(panel: any): Promise<{ files: BundleFile[];
   return { files, title, path };
 }
 
-export async function publishNotebook(panel: any, options: OpenOptions = {}): Promise<MountResult & { title: string }> {
+export async function publishNotebook(panel: any, options: Wiki3Options = {}): Promise<Wiki3Result & { title: string }> {
+  options.onStatus?.('Rendering the notebook…');
   const { files, title } = await exportNotebook(panel);
-  const result = await publishToHost(files, options);
+  const result = await publishFiles(files, { ...options, workerName: options.workerName || title });
   return { ...result, title };
 }

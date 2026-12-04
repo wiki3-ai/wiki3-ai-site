@@ -1,7 +1,7 @@
 {
   "name": "@wiki3-ai/jupyterlab-publish",
-  "version": "0.2.2",
-  "description": "Publish JupyterLite notebooks directly to GitHub with one click",
+  "version": "0.3.0",
+  "description": "Publish JupyterLite notebooks to Cloudflare from the browser",
   "type": "module",
   "main": "dist/index.js",
   "files": [

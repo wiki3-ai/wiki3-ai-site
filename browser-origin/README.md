@@ -32,7 +32,8 @@ user's own Cloudflare account.
 | `public/blossom.js` | Blossom client: signs kind 24242 events (NIP-07 or a local key), uploads only missing blobs |
 | `public/manifest.js` | "A site is an index of hashes": builds the manifest and the reader Worker that serves it |
 | `public/backup.js` | Wires **Back up blobs** to `public/blossom.js` |
-| `public/publish.js` | One-click publish to the user's Cloudflare account (OAuth PKCE + upload) |
+| `public/engine.js` | The publish engine: store files, upload missing blobs, deploy the reader Worker. Headless, so the page and the editor extension share it |
+| `public/publish.js` | The control page's UI over `public/engine.js` (OAuth PKCE + upload) |
 | `public/oauth-callback.html` | Consent popup callback: hands the code back to the opener |
 | `BLOSSOM.md` | Storage design: OPFS layout, BUD routes, tickets, manifest publishing |
 | `WIKI3-SITE.md` | Plan for publishing notebook-generated sites from wiki3.ai |
@@ -127,13 +128,18 @@ of the owning account.
 
 ### Publish from this tab (implemented)
 
-`public/publish.js` carries the flow above and `worker.js` supplies a same-origin
+`public/engine.js` carries the flow above and `worker.js` supplies a same-origin
 relay, because `api.cloudflare.com` sends no CORS headers even for a registered
 client — only the OAuth endpoints vary on `Origin`.
 
+The engine is headless on purpose. The control page (`public/publish.js`) and the
+JupyterLite extension both call it, and it is built once into `docs/wiki3/engine.js` by
+`build-engine.sh`, so there is a single implementation of "store the bytes, upload the
+missing blobs, deploy the reader Worker".
+
 There are two roles, and only the first is setup:
 
-**Publisher (once per deployment).** Register one OAuth client in
+**Publisher (once per deployment or per account).** Register one OAuth client in
 [**Manage Account → OAuth clients**](https://dash.cloudflare.com/?to=/:account/oauth-clients),
 or with an API token that has the `OAuth Client Write` permission — the endpoint's
 accepted-permissions list includes it even though the permissions reference page omits
@@ -142,16 +148,17 @@ it. Create that token at
 **Account policy** and **OAuth Clients: Read + Edit**.
 
 The redirect URI is the extensionless `/host/oauth-callback` because the assets layer
-307s `oauth-callback.html` to that path. Put the returned `client_id` in
-`DEFAULT_CLIENT_ID` at the top of `public/publish.js`. `OAuth Clients Write` is not an
-OAuth-grantable scope, so this step cannot be done from browser code — it is the
-equivalent of registering a "Sign in with GitHub" app, not something a visitor does.
+307s `oauth-callback.html` to that path. The site serves this one-time step at
+`/wiki3/setup`: paste the token there and it creates the client with the right redirect
+for whichever origin served the page, then keeps only the public client ID. `OAuth
+Clients Write` is not an OAuth-grantable scope, so this step cannot be done from browser
+code — it is the equivalent of registering a "Sign in with GitHub" app, not something a
+visitor does on every visit.
 
-`/host/setup` offers both: paste a token with that permission to create the client, or
-use the dashboard form and paste the resulting `client_id`. Either way the ID lands in
-`localStorage` for `publish.js`, so the control page needs no code edit and visitors see
-a single Publish button. The dashboard form has no prefill support; the setup page
-derives the values.
+A deployment can also ship a default in `docs/wiki3/config.json`
+(`{ "clientId": "…", "accountId": "…", "zone": "wiki3.dev" }`), which the engine reads
+only until the browser has its own saved values; that way visitors never see a setup step
+at all.
 
 `/host/setup` also asks for the **Account ID**. A token scoped to one account with only
 OAuth Clients permissions cannot call `GET /accounts`, so the account has to be supplied;
@@ -220,7 +227,7 @@ If the public URL is unset, publish falls back to shipping the files inline.
 That is the normal case. The two fallbacks, used only when the blob route is
 unavailable, are the older artifacts:
 
-- files base64-inlined in the Worker (`buildWorkerSource` in `publish.js`) when the
+- files base64-inlined in the Worker (`buildWorkerSource` in `public/engine.js`) when the
   site is under ~1.5 MiB, so publishing is a single PUT with no separate assets upload;
 - Cloudflare's static-assets flow above ~1.5 MiB: a manifest of
   `{path: {hash, size}}` (SHA-256 of base64 content plus extension, truncated to 32 hex),

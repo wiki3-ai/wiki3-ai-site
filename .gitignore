@@ -5,3 +5,6 @@ wiki3ai.code-workspace
 .ipynb_checkpoints/
 node_modules
 .DS_Store
+
+# wrangler local state
+.wrangler/
