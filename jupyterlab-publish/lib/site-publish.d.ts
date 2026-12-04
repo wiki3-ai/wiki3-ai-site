@@ -28,6 +28,19 @@ export interface PublishSiteOutcome {
     result?: Wiki3Result;
 }
 /**
+ * Is this the host the editor belongs to?
+ *
+ * Editing on the published host is not the same as publishing from it. The pages this
+ * browser holds live in *this origin's* storage, so an editor on the published host is a
+ * second drive that can silently diverge from the drafting one; and the published Worker
+ * holds no signing secret, so a sync there could only fail — after asking for consent, and
+ * with the error arriving as a ticket request the author cannot act on. One editing origin
+ * is the only arrangement that stays honest, so anything else is turned away early.
+ */
+export declare function isDraftingHost(): Promise<boolean>;
+/** Say where editing happens, and offer the way there. */
+export declare function showDraftingNotice(): Promise<void>;
+/**
  * Make the published site serve the tree this browser last synced.
  *
  * Not a publish: the draft already points at a tree in the bucket, so this authorises one

@@ -9,7 +9,12 @@
  */
 
 import { registerGitCommands } from './git-commands';
-import { promoteSiteToLive, publishSiteFromDrive } from './site-publish';
+import {
+  isDraftingHost,
+  promoteSiteToLive,
+  publishSiteFromDrive,
+  showDraftingNotice,
+} from './site-publish';
 import { watchNotebookSaves } from './save-publish';
 
 /** The command the site's Publish button runs, and the palette offers. */
@@ -111,13 +116,18 @@ const container = {
               label: 'Sync this site to the draft',
               caption: 'Render and upload the pages this browser holds; the live site is unchanged',
               isEnabled: () => true,
-              // The outcome is returned, not swallowed: the Publish button chains the
-              // promotion onto it, and a sync that failed must not promote the old draft.
-              execute: () =>
-                publishSiteFromDrive({
+              // Neither a sync nor a promotion means anything on the published host: it has
+              // its own drive and no signing secret, so the only useful answer is where the
+              // editor actually lives.
+              execute: async () => {
+                if (!(await isDraftingHost())) return showDraftingNotice();
+                // The outcome is returned, not swallowed: the Publish button chains the
+                // promotion onto it, and a sync that failed must not promote the old draft.
+                return publishSiteFromDrive({
                   contents: app.serviceManager.contents,
                   onSync: () => void app.commands.execute(PUBLISH_SITE),
-                }).catch(() => null),
+                }).catch(() => null);
+              },
             });
             palette?.addItem({ command: PUBLISH_SITE, category: 'Wiki3' });
 
@@ -129,6 +139,7 @@ const container = {
               caption: 'Make the tree this browser has synced the live site',
               isEnabled: () => true,
               execute: async () => {
+                if (!(await isDraftingHost())) return showDraftingNotice();
                 await promoteSiteToLive().catch(() => undefined);
               },
             });

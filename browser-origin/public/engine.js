@@ -51,6 +51,9 @@ export function readConfig() {
     domain: saved.domain || "",
     zone: saved.zone || "",
     scopes: saved.scopes || "",
+    // The host the editor belongs to. The deployment ships it, so every host can say
+    // where editing happens instead of failing somewhere later with a 503.
+    draftOrigin: saved.draftOrigin || "",
   };
 }
 
@@ -67,12 +70,16 @@ export function saveConfig(patch) {
 /** Stored values, with the deployment defaults filled in behind them. */
 export async function loadConfig() {
   const saved = readConfig();
-  if (saved.clientId) return saved;
+  // Only what is set: readConfig() names every field, and an empty one must not be
+  // mistaken for a deliberate choice that overrides the deployment.
+  const set = (values) => Object.fromEntries(Object.entries(values).filter(([, value]) => value));
   try {
     const response = await fetch(CONFIG_URL, { cache: "no-cache" });
     if (!response.ok) return saved;
     const shipped = await response.json();
-    return { ...saved, ...Object.fromEntries(Object.entries(shipped).filter(([, v]) => v)) };
+    // Read even when a client id is saved: the shipped file also carries the things that
+    // are not secrets and not per-browser, like which host is the drafting one.
+    return { ...set(shipped), ...set(saved) };
   } catch {
     return saved;
   }

@@ -155,6 +155,42 @@ function showPreview(site, path, load) {
     return true;
 }
 /**
+ * Is this the host the editor belongs to?
+ *
+ * Editing on the published host is not the same as publishing from it. The pages this
+ * browser holds live in *this origin's* storage, so an editor on the published host is a
+ * second drive that can silently diverge from the drafting one; and the published Worker
+ * holds no signing secret, so a sync there could only fail — after asking for consent, and
+ * with the error arriving as a ticket request the author cannot act on. One editing origin
+ * is the only arrangement that stays honest, so anything else is turned away early.
+ */
+export async function isDraftingHost() {
+    if (/\.workers\.dev$/i.test(location.host) || /^(localhost|127\.)/i.test(location.host))
+        return true;
+    const engine = await loadEngine();
+    const config = await engine.loadConfig().catch(() => ({}));
+    try {
+        return Boolean(config.draftOrigin) && new URL(config.draftOrigin).host === location.host;
+    }
+    catch {
+        return false;
+    }
+}
+/** Say where editing happens, and offer the way there. */
+export async function showDraftingNotice() {
+    const engine = await loadEngine();
+    const config = await engine.loadConfig().catch(() => ({}));
+    const origin = String(config.draftOrigin || '').replace(/\/+$/, '');
+    const ui = overlay('The editor runs on the drafting site');
+    ui.setStatus('This is the published site: it serves what was published. Its copy of the pages is a ' +
+        'different drive from the one the editor uses, and it cannot sign a publish, so nothing here is uploaded.');
+    if (origin) {
+        ui.note('Pages saved on this host stay in this host’s storage, so the edit belongs there.');
+        ui.link(`${origin}/lab/index.html`, `Open the editor at ${origin} ↗`);
+    }
+    ui.button('Close', ui.close, true).focus();
+}
+/**
  * Make the published site serve the tree this browser last synced.
  *
  * Not a publish: the draft already points at a tree in the bucket, so this authorises one

@@ -32,6 +32,9 @@ BLOB_PUBLIC_URL = "https://pub-faeb8cf28e8744878fabe925830618a1.r2.dev"
 # Nostr write allow list; tickets from the Cloudflare session bypass it.
 ALLOWED_PUBKEYS = ""
 DEFAULT_EXPIRE_SECONDS = ""
+# This deployment is the drafting host: the editor runs here, and it is the only one with a
+# ticket secret. Set it to this Worker's own URL so /lab is served rather than redirected.
+DRAFT_ORIGIN = "https://wiki3-site-home.jim-2ad.workers.dev"
 # Who may point this site at a new tree -- the account that owns it. Commas separate
 # entries; `cf:<account id>` for a Cloudflare login, `nostr:<pubkey>` for a signed event.
 # Empty means the site serves its deployed assets and nothing can change that from a page.

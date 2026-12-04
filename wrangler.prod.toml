@@ -41,3 +41,6 @@ BLOB_PUBLIC_URL = "https://pub-faeb8cf28e8744878fabe925830618a1.r2.dev"
 ALLOWED_PUBKEYS = ""
 DEFAULT_EXPIRE_SECONDS = ""
 SITE_PUBLISHERS = "cf:2ade9b65542e01b468b8ecb5f446ae80"
+# Readers get the site, not the editor: /lab is sent to the drafting host, which is where
+# the pages this browser can sync live and the only place a ticket can be signed.
+DRAFT_ORIGIN = "https://wiki3-site-home.jim-2ad.workers.dev"

@@ -70,5 +70,24 @@ check('the shipped engine exports promoteDraft', /promoteDraft as|promoteDraft,|
 const savePublish = read('src/save-publish.ts');
 check('the shipped engine is versioned', /engine\.js\?v=\d+/.test(savePublish));
 
+// ---- one editing origin ---------------------------------------------------
+//
+// The pages a browser holds live in that origin's storage, so a second editor origin is a
+// second drive; and only the drafting Worker can sign a ticket. Both commands therefore
+// refuse on a published host, and the Worker sends /lab to the drafting host.
+
+const siteWithoutComments = sitePublish.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+check('site commands check the host first', federation.includes('if (!(await isDraftingHost())) return showDraftingNotice();'));
+check('the host check counts workers.dev as drafting', siteWithoutComments.includes('/\\.workers\\.dev$/i.test(location.host)'));
+check('the notice names the drafting editor', siteWithoutComments.includes('/lab/index.html'));
+
+const worker = read('../wiki3-site/worker.js');
+check('the Worker redirects the editor', /Response\.redirect\(drafting \+ url\.pathname \+ url\.search, 302\)/.test(worker));
+check('the redirect covers /lab paths', worker.includes('url.pathname.startsWith("/lab/")'));
+check('the redirect needs a configured origin', worker.includes('String(env.DRAFT_ORIGIN || "")'));
+
+const config = JSON.parse(read('../docs/wiki3/config.json'));
+check('the deployment ships the drafting origin', /^https:\/\//.test(config.draftOrigin || ''));
+
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);
