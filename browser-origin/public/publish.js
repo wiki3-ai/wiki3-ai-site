@@ -6,7 +6,7 @@
 // api.cloudflare.com sends no CORS headers, so the same-origin Worker relays them.
 
 import { snapshot, storeStats, store } from "./origin.js";
-import { backup, getSigner } from "./blossom.js";
+import { backup } from "./blossom.js";
 import { buildManifest, readerSource } from "./manifest.js";
 
 const AUTH_URL = "https://dash.cloudflare.com/oauth2/auth";
@@ -352,9 +352,9 @@ async function deployAssets(files, account, workerName) {
 async function deployManifest(files, account, workerName) {
   const server = `${location.origin}/blossom`;
   setStatus("Uploading blobs…");
-  const signer = await getSigner();
-  // Locking here is deliberate: publishing is the act that claims the store.
-  const result = await backup({ store, server, signer, lock: true });
+  // No lock: the write credential is the Cloudflare session, so the same account can
+  // keep publishing from any browser.
+  const result = await backup({ store, server });
   if (result.failures.length) {
     throw new Error(`blob upload failed for ${result.failures.length} file(s): ${result.failures[0][1]}`);
   }

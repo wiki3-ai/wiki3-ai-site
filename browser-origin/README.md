@@ -202,9 +202,10 @@ The tab opens the consent popup, then calls the relay:
 
 **Publish** now works the same way: the files are already blobs, so the uploaded
 Worker contains only `path -> sha256` and reads bytes from `/blossom/<hash>`, keeping
-them in the edge cache. The first publish also locks the blob store to that browser's
-key (`POST /blossom/allow`, first key wins); if the store is unreachable or locked to
-someone else, publishing falls back to shipping the files inline.
+them in the edge cache. Blob writes are authorised by the Cloudflare session itself —
+the page trades its access token for a short-lived `Ticket` at `/blossom/ticket`, so any
+browser that logs in can keep publishing. If the store is unreachable, publishing falls
+back to shipping the files inline.
 
 The uploaded artifact is one generated Worker (`buildWorkerSource` in `publish.js`)
 with the files base64-inlined, so publishing is a single PUT with no separate assets

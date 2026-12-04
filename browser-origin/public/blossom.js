@@ -77,6 +77,30 @@ export function forgetLocalKey() {
   localStorage.removeItem(KEY_SLOT);
 }
 
+// publish.js keeps the Cloudflare access token here after consent; a ticket minted
+// from it is what lets a user pick up on another browser without a local key.
+const CF_TOKEN_SLOT = "wiki3.publish.token";
+let cachedTicket = null;
+
+async function cloudflareTicket(base) {
+  if (cachedTicket && cachedTicket.expires > Math.floor(Date.now() / 1000) + 60) return cachedTicket.ticket;
+  let token = null;
+  try { token = sessionStorage.getItem(CF_TOKEN_SLOT); } catch { return null; }
+  if (!token) return null;
+  try {
+    const res = await fetch(`${base}/ticket`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+    if (!res.ok) return null;
+    cachedTicket = await res.json();
+    return cachedTicket.ticket;
+  } catch {
+    return null;
+  }
+}
+
+export function forgetTicket() {
+  cachedTicket = null;
+}
+
 const authorised = (signer, hash, action) =>
   signer.sign({
     kind: 24242,
@@ -127,8 +151,12 @@ export async function lockServer({ server = "/blossom", signer } = {}) {
 // throwing, so a partial backup still reports what happened.
 export async function backup({ store, server = "/blossom", signer, onProgress, lock = false } = {}) {
   const base = (server || "/blossom").replace(/\/+$/, "");
-  const who = signer || (await getSigner());
   const unique = await store.uniqueHashes();
+
+  // Cloudflare login first: it is the identity that works from any browser. The
+  // local Nostr key is the fallback when there is no session (a manual backup).
+  const ticket = await cloudflareTicket(base);
+  const who = ticket ? { pubkey: null, source: "cloudflare" } : (signer || (await getSigner()));
 
   let locked = null;
   if (lock) {
@@ -159,7 +187,7 @@ export async function backup({ store, server = "/blossom", signer, onProgress, l
       const response = await fetch(`${base}/upload`, {
         method: "PUT",
         headers: {
-          authorization: await authorised(who, hash, "upload"),
+          authorization: ticket ? `Ticket ${ticket}` : await authorised(who, hash, "upload"),
           "content-type": info.type || "application/octet-stream",
         },
         body: bytes,

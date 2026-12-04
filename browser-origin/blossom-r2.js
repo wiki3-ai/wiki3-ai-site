@@ -2,7 +2,7 @@
 // helpers stay small, and so this file is the only place that touches the bucket.
 import {
   BLOSSOM_PREFIX, HEX64, PREFLIGHT, authorize, headers, descriptor, isExpired,
-  expirationFor, json, text,
+  expirationFor, issueTicket, json, text, ticketEnabled,
 } from "./blossom.js";
 
 export async function blossomRoute(req, env, ctx, url, verify) {
@@ -20,6 +20,10 @@ export async function blossomRoute(req, env, ctx, url, verify) {
         version: "1.0.0",
         supported_buds: [1, 2, 6, 11, 12],
       });
+    }
+    if (rest === "/ticket") {
+      if (req.method !== "POST") return json(405, { message: "POST only" });
+      return await mintTicket(req, env);
     }
     if (rest === "/allow") {
       if (req.method === "GET") return await allowState(env);
@@ -44,14 +48,33 @@ export async function blossomRoute(req, env, ctx, url, verify) {
 async function upload(req, env, ctx, verify) {
   const auth = await authorize(req, env, verify);
   if (!auth.ok) return json(auth.status, { message: auth.error });
-  const denied = await denyWrite(env, auth.pubkey);
+  const denied = await denyWrite(env, auth);
   if (denied) return denied;
-  if (!HEX64.test(auth.hash || "")) {
-    return json(400, { message: 'authorization needs an "x" tag holding the sha256 of the body' });
-  }
   if (!req.body) return json(400, { message: "missing body" });
 
   const type = req.headers.get("content-type") || "application/octet-stream";
+  const metadata = { pubkey: auth.identity, type };
+  const expiresAt = expirationFor(req, env);
+  if (expiresAt) metadata.expireAt = String(expiresAt);
+
+  // A ticket carries no signed hash, so the server derives the address itself. That
+  // is the honest option: the body is the content, and the key must match it.
+  if (!HEX64.test(auth.hash || "")) {
+    if (auth.via !== "ticket") {
+      return json(400, { message: 'authorization needs an "x" tag holding the sha256 of the body' });
+    }
+    const body = new Uint8Array(await req.arrayBuffer());
+    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", body))]
+      .map((b) => b.toString(16).padStart(2, "0")).join("");
+
+    const already = await env.R2.head(hash);
+    if (already && !isExpired(already)) {
+      return json(200, descriptor(req, hash, already.size, already.httpMetadata?.contentType || type,
+        Math.floor(already.uploaded.getTime() / 1000)));
+    }
+    const object = await env.R2.put(hash, body, { httpMetadata: { contentType: type }, customMetadata: metadata });
+    return json(200, descriptor(req, hash, object?.size ?? body.length, type, Math.floor(Date.now() / 1000)));
+  }
 
   // Content addressing makes re-upload pointless: if the blob is already here and
   // has not expired, answer with its descriptor.
@@ -60,10 +83,6 @@ async function upload(req, env, ctx, verify) {
     return json(200, descriptor(req, auth.hash, existing.size, existing.httpMetadata?.contentType || type,
       Math.floor(existing.uploaded.getTime() / 1000)));
   }
-
-  const metadata = { pubkey: auth.pubkey, type };
-  const expiresAt = expirationFor(req, env);
-  if (expiresAt) metadata.expireAt = String(expiresAt);
 
   // Hash and store the same stream, so a body never has to fit in memory.
   const [toStore, toHash] = req.body.tee();
@@ -130,13 +149,13 @@ async function head(env, ctx, hash) {
 async function remove(req, env, verify, hash) {
   const auth = await authorize(req, env, verify);
   if (!auth.ok) return json(auth.status, { message: auth.error });
-  const denied = await denyWrite(env, auth.pubkey);
+  const denied = await denyWrite(env, auth);
   if (denied) return denied;
 
   const object = await env.R2.head(hash);
   if (object === null) return text(404, "not found\n");
-  if (object.customMetadata?.pubkey !== auth.pubkey) {
-    return json(403, { message: "only the pubkey that uploaded a blob may delete it" });
+  if (object.customMetadata?.pubkey !== auth.identity) {
+    return json(403, { message: "only the identity that uploaded a blob may delete it" });
   }
   await env.R2.delete(hash);
   return json(200, { message: "deleted", sha256: hash });
@@ -150,7 +169,7 @@ async function list(pubkey, env) {
   do {
     const page = await env.R2.list({ cursor, limit: 1000, include: ["customMetadata", "httpMetadata"] });
     for (const object of page.objects) {
-      if (object.customMetadata?.pubkey !== pubkey || isExpired(object)) continue;
+      if (object.customMetadata?.pubkey !== `nostr:${pubkey}` || isExpired(object)) continue;
       found.push({
         url: BLOSSOM_PREFIX + "/" + object.key,
         sha256: object.key,
@@ -215,13 +234,37 @@ async function allowLock(req, env, verify) {
 }
 
 // Returns a response when the write must be refused, null when it may proceed.
-async function denyWrite(env, pubkey) {
+// Tickets come from a Cloudflare login, i.e. the account that owns the bucket, so the
+// Nostr allow list does not apply to them.
+async function denyWrite(env, auth) {
+  if (auth.via === "ticket") return null;
   const stored = await readAllow(env);
   const pubkeys = [...new Set([...envAllow(env), ...stored])];
   if (!pubkeys.length) return null;
-  if (pubkeys.includes(pubkey)) return null;
+  if (pubkeys.includes(auth.pubkey)) return null;
   return json(403, {
     message: "this key may not write here; the server is locked to another pubkey",
     allowed: pubkeys,
   });
+}
+
+// A Cloudflare access token proves the caller owns the account, so possession of one
+// is what turns into a short-lived write ticket. Verified against the API rather than
+// trusted from the client.
+async function mintTicket(req, env) {
+  if (!ticketEnabled(env)) return json(503, { message: "TICKET_SECRET is not set on this server" });
+  const header = req.headers.get("authorization") || "";
+  if (!header.startsWith("Bearer ")) return json(401, { message: "send the Cloudflare access token as a bearer" });
+
+  const upstream = await fetch("https://api.cloudflare.com/client/v4/accounts", {
+    headers: { authorization: header },
+  });
+  const data = await upstream.json().catch(() => ({}));
+  const accounts = Array.isArray(data.result) ? data.result.map((account) => account.id).filter(Boolean) : [];
+  if (!upstream.ok || !accounts.length) {
+    return json(403, { message: "that token does not authorise any Cloudflare account" });
+  }
+
+  const issued = await issueTicket(env, `cf:${accounts.sort().join(",")}`);
+  return json(200, issued);
 }

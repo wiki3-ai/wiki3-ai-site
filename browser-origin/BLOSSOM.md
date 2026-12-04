@@ -64,21 +64,26 @@ simulates R2) and sign real kind 24242 events, so the auth path is exercised end
 
 ## Who may write
 
-A shared bucket should not accept writes from anyone who can sign, but the publishing
-key lives in whichever browser is doing the publishing, so it cannot be baked into the
-deployment. Instead the server keeps a small allow list next to the blobs (`_allow.json`,
-which can never collide with a 64-hex key) and the page registers its key the first
-time it publishes:
+Two credentials are accepted on `PUT /upload` and `DELETE`, and neither ties the store
+to one browser:
 
-- `GET /blossom/allow` — public; reports `{locked, pubkeys, source}`.
-- `POST /blossom/allow` — BUD-11 signed, no `x` tag. If nobody is on the list, this key
-  becomes the list (trust on first use); afterwards only an already-listed key can add
-  itself.
+**A Cloudflare session (normal path).** After consent the browser holds a Cloudflare
+access token, so `POST /blossom/ticket` verifies it against `api.cloudflare.com` and
+mints a one-hour HMAC ticket (`Ticket <payload>.<sig>`, signed with `TICKET_SECRET`).
+Writes present that. Logging in from a different browser therefore just works — the
+identity is the account, not a key in `localStorage`. With a ticket there is no signed
+`x` tag, so the server derives the hash from the body itself, which keeps every object
+content-addressed. Tickets belong to whoever owns the account, so they are not subject
+to the allow list below; they can only delete blobs uploaded under the same identity.
 
-The list is enforced on `PUT /upload` and `DELETE`; reads stay public. `ALLOWED_PUBKEYS`
-in `wrangler.toml` still applies on top, for deployments that want it fixed up front.
-Consequence worth knowing: a *different* browser cannot publish to a locked store, and
-locking is one-way for that bucket.
+**A Nostr key (BUD-11, Blossom-native clients).** Unchanged: kind 24242 with `t`, `x`,
+`expiration`. For those writes there is also `GET /blossom/allow` (public) and
+`POST /blossom/allow` (signed, no `x`): if nobody is listed, the first key becomes the
+list; afterwards only a listed key can add itself. That is a fallback for deployments
+using Nostr clients, not the publish path, and it is one-way for the bucket.
+
+`TICKET_SECRET` (a Worker secret) enables tickets; without it the ticket route answers
+503. `ALLOWED_PUBKEYS` in `wrangler.toml` still applies to Nostr writes only.
 
 ## Publishing as a manifest
 

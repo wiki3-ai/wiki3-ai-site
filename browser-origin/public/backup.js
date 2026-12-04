@@ -32,7 +32,12 @@ $("blossom-backup")?.addEventListener("click", async (event) => {
   try {
     const signer = await getSigner();
     const pubkeyField = $("blossom-pubkey");
-    if (pubkeyField) pubkeyField.value = `${signer.pubkey} (${signer.source} key)`;
+    if (pubkeyField) {
+      // A Cloudflare session outranks the local key: it works from any browser.
+      pubkeyField.value = sessionStorage.getItem("wiki3.publish.token")
+        ? `cloudflare session (${signer.pubkey.slice(0, 12)}… as fallback)`
+        : `${signer.pubkey} (local key)`;
+    }
 
     const server = (serverInput?.value || "").trim() || `${location.origin}/blossom`;
     const result = await backup({
