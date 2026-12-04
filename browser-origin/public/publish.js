@@ -131,7 +131,10 @@ async function authorize() {
       if (!popup.closed || !pendingAuth) return;
       clearInterval(watch);
       pendingAuth = null;
-      reject(new Error("The sign-in window closed before Cloudflare finished. Check the client ID and scopes."));
+      reject(new Error(
+        "The sign-in window closed before Cloudflare finished. If it showed an error " +
+        "page, this client ID no longer exists — open publisher setup and list the existing clients.",
+      ));
     }, 500);
     pendingAuth = { verifier, state, resolve, reject, watch };
   });

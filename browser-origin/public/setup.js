@@ -115,6 +115,58 @@ $("save").addEventListener("click", () => {
   setStatus("Saved. The Publish button on the control page is ready.");
 });
 
+// Cloudflare answers an unknown client_id by redirecting consent to /oauth/error,
+// which renders as "Page not found" — so a stale ID looks like a broken site. This
+// lists what actually exists, and lets one of them be selected in a click.
+$("list-clients").addEventListener("click", async () => {
+  const token = $("token").value.trim();
+  if (!token) return setStatus("Paste an API token above first.", true);
+
+  const list = $("client-list");
+  const button = $("list-clients");
+  button.disabled = true;
+  list.textContent = "Listing OAuth clients…";
+  setStatus("");
+
+  try {
+    const auth = { authorization: `Bearer ${token}` };
+    const account = await resolveAccount(auth);
+    if (!account) throw new Error("Enter your Account ID — an account-scoped token cannot list accounts");
+
+    const result = await relay(`/oauth-clients?account=${account}`, { headers: auth });
+    const clients = result || [];
+    if (!clients.length) {
+      list.textContent = "No OAuth clients exist yet in this account — create one above.";
+      return;
+    }
+
+    list.replaceChildren();
+    for (const client of clients) {
+      const id = client.client_id || client.id;
+      const redirects = (client.redirect_uris || []).join(", ") || "(no redirect URIs)";
+      const row = document.createElement("p");
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.textContent = "Use this";
+      pick.addEventListener("click", () => {
+        $("client-id").value = id;
+        localStorage.setItem(STORE, JSON.stringify({ ...saved, clientId: id, accountId: account }));
+        setStatus(`Saved ${client.client_name || id}. Publish can use it now.`);
+      });
+      row.append(`${client.client_name || "(unnamed)"} — `, document.createElement("code"));
+      row.lastChild.textContent = id;
+      row.append(` — redirect: ${redirects} `, pick);
+      list.append(row);
+    }
+    setStatus(`Found ${clients.length} client(s). Use the one whose redirect is ${redirectUri}.`);
+  } catch (e) {
+    list.textContent = "";
+    setStatus(String(e.message || e), true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 // ---- blob bucket -----------------------------------------------------------
 // The blob store's bucket is created here rather than with a CLI: the token above
 // already has the permissions, and R2's own subscription is the only step Cloudflare

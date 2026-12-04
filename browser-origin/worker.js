@@ -138,12 +138,29 @@ async function publishApi(req, url) {
           headers: { authorization: auth },
         }));
       }
+      case "/host/api/oauth-clients": {
+        // Listing existing clients is how the setup page distinguishes "this ID was
+        // deleted" from "this ID is fine, something else is wrong".
+        if (req.method !== "GET") return json(405, { error: "GET only" });
+        if (!auth) return json(401, { error: "missing bearer token" });
+        if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        return forward(await fetch(`${API}/accounts/${account}/oauth_clients`, {
+          headers: { authorization: auth },
+        }));
+      }
       case "/host/api/oauth-client": {
         // One-time publisher setup: create the OAuth client with the publisher's
         // own API token (permission: OAuth Client Write). Nothing is stored.
-        if (req.method !== "POST") return json(405, { error: "POST only" });
         if (!auth) return json(401, { error: "missing bearer token" });
         if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        if (req.method === "GET") {
+          const clientId = url.searchParams.get("client_id") || "";
+          if (!/^[0-9a-f]{32}$/i.test(clientId)) return json(400, { error: "bad client id" });
+          return forward(await fetch(`${API}/accounts/${account}/oauth_clients/${clientId}`, {
+            headers: { authorization: auth },
+          }));
+        }
+        if (req.method !== "POST") return json(405, { error: "GET or POST only" });
         return forward(await fetch(`${API}/accounts/${account}/oauth_clients`, {
           method: "POST",
           headers: { authorization: auth, "content-type": "application/json" },
