@@ -194,6 +194,8 @@ The tab opens the consent popup, then calls the relay:
 | `POST /host/api/assets-session?account=…&name=…` | Registers an asset manifest; returns an upload JWT and the hash buckets to send |
 | `POST /host/api/assets-upload?account=…` | Uploads one bucket (base64 form fields keyed by hash) using that JWT |
 | `PUT /host/api/deploy?account=…&name=…` | Forwards the multipart Worker upload |
+| `GET /host/api/r2-buckets?account=…` | Lists R2 buckets (tells "missing bucket" from "no subscription") |
+| `POST /host/api/r2-bucket?account=…&name=…` | Creates the blob bucket |
 
 The uploaded artifact is one generated Worker (`buildWorkerSource` in `publish.js`)
 with the files base64-inlined, so publishing is a single PUT with no separate assets

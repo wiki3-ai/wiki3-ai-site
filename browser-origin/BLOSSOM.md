@@ -62,13 +62,36 @@ blob.
 `test/blossom.mjs` and `test/backup.mjs` run against `npx wrangler dev --local` (which
 simulates R2) and sign real kind 24242 events, so the auth path is exercised end to end.
 
-## Before it works remotely
+## Bootstrap, and why it is a page
 
-R2 is still not activated on this account: `wrangler r2 bucket create wiki3-blossom`
-returns `Please enable R2 through the Cloudflare Dashboard [code: 10042]`, which is
-account onboarding, not a token scope. Until a bucket named `wiki3-blossom` exists,
-`wrangler deploy` fails on the binding — so the live Worker currently cannot be
-redeployed.
+Two Cloudflare steps stand between an empty account and a working blob store:
+
+1. **An R2 subscription.** Dashboard-only — no API creates it
+   (`/accounts/{id}/r2/buckets` answers `10042` until the free-tier checkout is done).
+2. **The bucket itself.** `POST /accounts/{id}/r2/buckets` does that, so the app does it.
+
+`/host/setup` therefore ships a **Blob bucket** section: paste the same API token used to
+create the OAuth client, press *Create bucket*, and it lists the buckets and creates
+`wiki3-blossom` through the `/host/api/r2-bucket` relay. If R2 is not subscribed it
+reports the one instruction that remains (open Storage & databases → R2 and complete the
+checkout) instead of a raw error code.
+
+Because a Worker cannot be deployed with a binding to a bucket that does not exist, the
+order is: deploy without the binding, create the bucket from the page, deploy again. The
+serving code already tolerates a missing binding by answering 503.
+
+When the account has more than one writer, put the pubkey shown in the page's Advanced
+panel into `ALLOWED_PUBKEYS`, so only that identity may upload.
+
+## Verified
+
+- `test/blossom.mjs` — 18 checks against the deployed Worker and the real bucket: signed
+  upload, descriptor, GET/HEAD/Range, idempotent re-upload, hash mismatch rejected and
+  not left in the bucket, expired token, missing `x` tag, wrong `t` action, wrong
+  `server` tag, unauthenticated upload, list, delete by another pubkey refused, owner
+  delete, gone afterwards.
+- `test/backup.mjs` and the browser: three files with one duplicate upload as two blobs,
+  and pressing **Back up blobs** again uploads nothing.
 
 ## Deliberately not doing
 
