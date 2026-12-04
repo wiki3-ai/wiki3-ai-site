@@ -108,15 +108,16 @@ const container = {
             // that tree live. Runs from the site's Publish button (which opens this app
             // with `?wiki3=publish`) and from the palette for a site that has none yet.
             app.commands.addCommand(PUBLISH_SITE, {
-              label: 'Sync this site to Cloudflare',
-              caption: 'Upload the pages this browser holds, and make that tree live',
+              label: 'Sync this site to the draft',
+              caption: 'Render and upload the pages this browser holds; the live site is unchanged',
               isEnabled: () => true,
-              execute: async () => {
-                await publishSiteFromDrive({
+              // The outcome is returned, not swallowed: the Publish button chains the
+              // promotion onto it, and a sync that failed must not promote the old draft.
+              execute: () =>
+                publishSiteFromDrive({
                   contents: app.serviceManager.contents,
                   onSync: () => void app.commands.execute(PUBLISH_SITE),
-                }).catch(() => undefined);
-              },
+                }).catch(() => null),
             });
             palette?.addItem({ command: PUBLISH_SITE, category: 'Wiki3' });
 
@@ -150,9 +151,16 @@ const container = {
               // Wait for the drive to be restored. Rendering before it is would publish
               // an empty site, and a delay long enough to be safe would be a delay the
               // author has to sit through every time.
+              // Publish means live, so one press does both steps: the sync builds the
+              // tree, the promotion points the live site at it. The second step costs one
+              // request, so there is nothing to gain by making the author ask twice.
               Promise.resolve(app.restored)
                 .catch(() => undefined)
-                .then(() => app.commands.execute(PUBLISH_SITE));
+                .then(async () => {
+                  const synced = await app.commands.execute(PUBLISH_SITE);
+                  if (!synced) return;
+                  await app.commands.execute(PUBLISH_LIVE).catch(() => undefined);
+                });
             }
           },
         };

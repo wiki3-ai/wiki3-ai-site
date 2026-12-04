@@ -38,6 +38,12 @@ check('the live command promotes', promoteExecute.includes('promoteSiteToLive(')
 check('the live command does not publish', !promoteExecute.includes('publishSiteFromDrive'));
 check('the live command names the live site', promoteBlock.includes('wiki3.ai'));
 
+// The site's own Publish button means live, so it runs the sync and then the promotion.
+const buttonEntry = federation.slice(federation.indexOf('?wiki3=publish'));
+check('the Publish button promotes too', buttonEntry.includes('execute(PUBLISH_LIVE)'));
+check('the Publish button promotes only after a sync', /const synced = await app\.commands\.execute\(PUBLISH_SITE\)[\s\S]*?if \(!synced\) return;[\s\S]*?execute\(PUBLISH_LIVE\)/.test(buttonEntry));
+check('a failed sync yields no outcome', federation.includes(".catch(() => null)"));
+
 const sitePublish = read('src/site-publish.ts');
 const promote = bodyOf(sitePublish, 'promoteSiteToLive');
 check('promotion goes through the engine', promote.includes('promoteDraft('));

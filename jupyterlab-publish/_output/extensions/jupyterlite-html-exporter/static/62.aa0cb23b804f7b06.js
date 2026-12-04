@@ -1,0 +1,1 @@
+"use strict";(self.rspackChunkjupyterlite_html_exporter=self.rspackChunkjupyterlite_html_exporter||[]).push([[62],{8693(t,e,r){r.r(e),r.d(e,{default:()=>u});var s=r(35810);function u(t){let e={...this.data("settings"),...t};this.compiler=function(t){return(0,s.V)(t,e)}}}}]);
