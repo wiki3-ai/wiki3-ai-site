@@ -30,12 +30,9 @@
   // ships -- the rendered pages and the notebooks they render, not the JupyterLite app
   // shell, which is identical for every visitor and most of the bytes.
 
-  const ENGINE_URL = '/wiki3/engine.js?v=1';
+  const ENGINE_URL = '/wiki3/engine.js?v=3';
   const FILE_LIST = '/site-files.json';
   const WORKER_NAME = 'wiki3-site';
-  // Enough parallelism to hide latency, few enough that a phone is not asked to hold the
-  // whole site in flight at once.
-  const FETCH_CONCURRENCY = 6;
 
   let running = false;
 
@@ -130,33 +127,28 @@
     };
   }
 
-  /** Fetch a list of paths in small parallel batches. */
-  async function fetchFiles(entries, onProgress) {
-    const files = new Array(entries.length);
-    let cursor = 0;
-    let done = 0;
+  /**
+   * The site as hashes, straight from the build's own list.
+   *
+   * Each entry carries the file's sha256, so nothing has to be read to know what the site
+   * is made of: the tree can be named in a few kilobytes, and the publisher only fetches
+   * the blobs the server says it does not have. That is what makes a republish cheap --
+   * an unchanged site costs one request, not thirty megabytes.
+   */
+  function readTree(entries) {
+    const tree = {};
+    for (const entry of entries) {
+      if (!entry || !/^[0-9a-f]{64}$/.test(entry.sha256 || '')) continue;
+      tree[entry.path] = { sha256: entry.sha256, size: entry.size, type: entry.type };
+    }
 
-    const worker = async () => {
-      while (cursor < entries.length) {
-        const index = cursor++;
-        const entry = entries[index];
-        const response = await fetch(entry.path, { cache: 'no-cache' });
-        if (!response.ok) {
-          throw new Error(`${entry.path} answered ${response.status}`);
-        }
-        files[index] = {
-          path: entry.path,
-          type: entry.type,
-          data: new Uint8Array(await response.arrayBuffer()),
-        };
-        done += 1;
-        onProgress && onProgress(`Collecting pages (${done}/${entries.length})…`);
-      }
-    };
-
-    const batch = Math.min(FETCH_CONCURRENCY, entries.length);
-    await Promise.all(Array.from({ length: batch }, worker));
-    return files;
+    // `/` has to answer, and the site's own index is the JupyterLite app, which this
+    // publish does not ship. The wiki index is what the site shows at startup -- the same
+    // bytes, so the same blob, so no extra upload.
+    if (tree['/wiki/index.html']) {
+      tree['/index.html'] = { ...tree['/wiki/index.html'] };
+    }
+    return tree;
   }
 
   async function publish(trigger) {
@@ -182,20 +174,26 @@
         throw new Error('The site lists no pages to publish.');
       }
 
-      const files = await fetchFiles(entries, (text) => ui.setStatus(text));
-
-      // `/` has to answer, and the site's own index is the JupyterLite app, which this
-      // publish does not ship. The wiki index is what the site shows at startup.
-      const index = files.find((file) => file.path === '/wiki/index.html');
-      if (index) {
-        files.push({ path: '/index.html', type: index.type, data: index.data });
-      }
+      const tree = readTree(entries);
+      ui.setStatus(`${Object.keys(tree).length} page(s) listed.`);
 
       ui.setStatus('Loading the publish engine…');
       const engine = await import(ENGINE_URL);
       const result = await engine.publishSite({
-        files,
-        options: { workerName: WORKER_NAME },
+        // The bytes are not read here. The engine asks the blob server what it is missing
+        // and only then calls `loadFile`, once per blob that has to be sent.
+        files: [],
+        options: {
+          workerName: WORKER_NAME,
+          tree,
+          // A published copy is the pages, not the app. Send anything else back here, so
+          // its "edit" and "lab" links still work.
+          fallback: location.origin,
+          loadFile: async (path) => {
+            const response = await fetch(path, { cache: 'no-cache' });
+            return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+          },
+        },
         onStatus: (text) => ui.setStatus(text),
         onLog: (text) => console.log('[wiki3 publish]', text),
       });

@@ -1,189 +1,281 @@
 {
-  "version": 1,
+  "version": 2,
   "files": [
     {
       "path": "/wiki/about.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 284854,
+      "sha256": "19de8eb3aca47846820dcdbab71cb3f61a2ef81ee9dd3fb88e284e8b2eb7b7f2"
     },
     {
       "path": "/wiki/ai-sdk-kernel.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 304113,
+      "sha256": "57416d35708efe44130285acc9f8fa585a6ab3ee5e5498d67118535ce117efee"
     },
     {
       "path": "/wiki/built-in-chat.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 289141,
+      "sha256": "55f28ea80d00844e0d745b580e31badbd92bd3342b7c55271c9b860af5f8df2b"
     },
     {
       "path": "/wiki/chromeai.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 290184,
+      "sha256": "1145f9965f002d8b4e9eab11e7c5b1d0171b9279e9a6717053632c0ece0e4ed7"
     },
     {
       "path": "/wiki/index.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 30323,
+      "sha256": "ae37793dce07e6fb53366f4a5d62cd664fad38dbb7c9a83fe2d0caa752d78d80"
     },
     {
       "path": "/wiki/map.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 692512,
+      "sha256": "69538bf40913abfc1e896f453fa0fe23f28e72127f049cef24518bea6c8d9bc6"
     },
     {
       "path": "/wiki/notebooks/anywidget copy.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 298460,
+      "sha256": "7cb84ccb4b164e86190549fd3da3f4cfecad61a19ba474b56fbd27608035d968"
     },
     {
       "path": "/wiki/notebooks/anywidget.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 298427,
+      "sha256": "072d24b93e361fa0c4d7b5592d5f0c69e4012b126c27732a98bba91967d1fa70"
     },
     {
       "path": "/wiki/notebooks/cat_chase_mouse.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 7172559,
+      "sha256": "b5453434d823510f83f587ebb3364e31f7286b9c4f7f409eb21e39137afa46fa"
     },
     {
       "path": "/wiki/notebooks/example.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 288051,
+      "sha256": "5a75d7c440aafe5f29f8b8f809599e0bf1555556f32e40e41481924d51de8ee9"
     },
     {
       "path": "/wiki/notebooks/foo.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 280262,
+      "sha256": "970959c625cff2b6920ac990935f034283cbd4265b26e910ac12411960785517"
     },
     {
       "path": "/wiki/notebooks/index.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 38625,
+      "sha256": "3c68f86819fc0f7a5391004833964a3c1b108005af79a6e4e8d0dd65e14aa0fb"
     },
     {
       "path": "/wiki/notebooks/prompt.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 283764,
+      "sha256": "d1c165e33a85ac297555f2a77e9154ebc93dfc171f3736fb0155302d90fdbdab"
     },
     {
       "path": "/wiki/notebooks/test.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 287569,
+      "sha256": "7d6f2e2979cca446cf235342bff935b9e8d49a05677159f2a612b89c169fc35e"
     },
     {
       "path": "/wiki/notebooks/webllm-comet.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 295715,
+      "sha256": "d70fd3ab22f08a90b7883e16dece4d193edc754307f8be7ddd99b4c45209a3c2"
     },
     {
       "path": "/wiki/notebooks/webllm-javascript.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 324246,
+      "sha256": "0a48273af0aa5e51bdf979df321d21025f3cbecd7c668803edafbf651454f3ee"
     },
     {
       "path": "/wiki/notebooks/webllm-micropip-local.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 312972,
+      "sha256": "d4d4db5f656a25ed3d02ccd9d4559ced2652d5146fbeedb5a120d2da2a6bb6ea"
     },
     {
       "path": "/wiki/notebooks/webllm-micropip.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 300637,
+      "sha256": "8b325eb4c5e88d9c9e222583a78ab62e1d49074952264be60d13d2d4ebcd6531"
     },
     {
       "path": "/wiki/owners/about.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 288003,
+      "sha256": "5ec6f7646e9ea1ddbdd1bdc3a47a11893798407df341a7e9652c2d88d084b2df"
     },
     {
       "path": "/wiki/owners/index.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 12205,
+      "sha256": "3b5c2bbcdec1f8b641f5dff34d41b05c55d9c799e7e9c66f2d62eb7be5a67af8"
     },
     {
       "path": "/wiki/owners/slides.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 3600013,
+      "sha256": "11687b6f53f24f9833514ed6f90ea909f5d7d240b0270142dcf99878c7b7693b"
     },
     {
       "path": "/wiki/prompt_ai.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 339158,
+      "sha256": "e109e431a5d0f0e4f062eb257e4ab717bd3c931cf1d4d7b7a8379fd2677f3f1c"
     },
     {
       "path": "/wiki/webllm-kernel.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 294298,
+      "sha256": "419b4a67a48050ee7e835fc85ccdf802ac39b684187ea0070d1e1fdd9d1148fe"
     },
     {
       "path": "/wiki/webllm.html",
-      "type": "text/html; charset=utf-8"
+      "type": "text/html; charset=utf-8",
+      "size": 390075,
+      "sha256": "35ee6bc711fe34e11ba9af5187b57b5e0a33bfd1c85e943b936cc94b31ac4bf8"
     },
     {
       "path": "/files/about.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 4620,
+      "sha256": "90efa077ab348a2365c5eeee5cc2b4f9ebfc92c361a1047a1164f8044add7f51"
     },
     {
       "path": "/files/ai-sdk-kernel.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 14804,
+      "sha256": "a90c286f33b2738daa2ffb33a7167be4652bd591216d6609b5ba4ab99ed186ea"
     },
     {
       "path": "/files/built-in-chat.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 8001,
+      "sha256": "07766344cc7d6aaad3a967caeae66301803a3c8466e58914e31975a984ed0ce2"
     },
     {
       "path": "/files/chromeai.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 4800,
+      "sha256": "8ddc83dc37cb46d987989ca75f6732366336b17a1ef5010200b287a9e8c30687"
     },
     {
       "path": "/files/map.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 423395,
+      "sha256": "ba8521cb94676e7c7c104ca7d7db614c4226fd26ee3df62e2be94a6cb8af2120"
     },
     {
       "path": "/files/notebooks/anywidget copy.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 11643,
+      "sha256": "4d070fe87ec6915af6208f33e965b4b1347278339bceddd4338097c158e68443"
     },
     {
       "path": "/files/notebooks/anywidget.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 11643,
+      "sha256": "4d070fe87ec6915af6208f33e965b4b1347278339bceddd4338097c158e68443"
     },
     {
       "path": "/files/notebooks/cat_chase_mouse.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 8025997,
+      "sha256": "22f613b58d64e6fb9b4338057eca40b8bb6e0997ead65aefe69a94a70072ccd7"
     },
     {
       "path": "/files/notebooks/example.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 3276,
+      "sha256": "1ca3eb4cd06bf2947b2f707935c0b1f2d4634e189fab4071bb8ef934ac9ac332"
     },
     {
       "path": "/files/notebooks/foo.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 325,
+      "sha256": "d831880443c519080296969a390c725819ad63dbfb89cd12e28a43e82e0457fa"
     },
     {
       "path": "/files/notebooks/prompt.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 1925,
+      "sha256": "f523bbd22b6762c436dece8e200c5f3b17bf893fd36ab18231082ec7c5db33c4"
     },
     {
       "path": "/files/notebooks/test.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 2957,
+      "sha256": "946733c8b2d76ee22347a33d5e4f3decbea4108f69438444e58387106705671d"
     },
     {
       "path": "/files/notebooks/webllm-comet.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 8228,
+      "sha256": "1cd289b521ab315b166344c32cc9e947d2a6ae4970e02d828f4f2747f53788e3"
     },
     {
       "path": "/files/notebooks/webllm-javascript.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 13748,
+      "sha256": "ec2a3eaaed90ccd2ccca601fce1023c3cdfb0b39f2264a5b4c17422c7d5a265a"
     },
     {
       "path": "/files/notebooks/webllm-micropip-local.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 10895,
+      "sha256": "c3d6a3890cdae9dfdfd84e0287072175f9575b07dfa82bf6679b32ddf90e4f6b"
     },
     {
       "path": "/files/notebooks/webllm-micropip.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 7255,
+      "sha256": "859cbebcd5647598d0ec7dc310824666f8345ed489700dbbeb707e24ec559a39"
     },
     {
       "path": "/files/owners/about.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 6905,
+      "sha256": "8842f84507caac55469d09eb14428cfa6af5404e0af72944b78e519a4cd117d6"
     },
     {
       "path": "/files/owners/slides.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 3319356,
+      "sha256": "aba449cb4479cd6e1364c0b6cb10491d62a0b826c113f4f5f85af0fb13d694b5"
     },
     {
       "path": "/files/prompt_ai.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 30526,
+      "sha256": "6c9d080894f469877562be5aabee8f225096223a87d41971f801a5470ccbcaa1"
     },
     {
       "path": "/files/webllm-kernel.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 9292,
+      "sha256": "7f09e6996cbd1f7933119b094ae78952dbe8f1ec4920b0b74d27da3cf4458d2e"
     },
     {
       "path": "/files/webllm.ipynb",
-      "type": "application/json"
+      "type": "application/json",
+      "size": 114755,
+      "sha256": "427fc39fbf1413be4dac29817be005cf5a72c83c56da0d6e5da86cd039a50168"
     },
     {
       "path": "/static/wiki_behavior.js",
-      "type": "text/javascript; charset=utf-8"
+      "type": "text/javascript; charset=utf-8",
+      "size": 8350,
+      "sha256": "46c0b23b68bcc296d1650d911b51d09d12083700c8b829122f961d2c341ca7ac"
     }
   ]
 }

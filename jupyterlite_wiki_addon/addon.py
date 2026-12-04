@@ -1,5 +1,6 @@
 from importlib.metadata import version
 from pathlib import Path
+import hashlib
 import html
 import json
 import os
@@ -134,27 +135,36 @@ class WikiPageAddon(BaseAddon):
         Not the JupyterLite app shell. That is identical for every visitor and already
         served from this origin, so copying it into each account would be duplication --
         and it is most of the bytes in the build.
+
+        Each entry carries the file's sha256. That is what makes publishing cheap: the
+        browser can name every blob the site is made of without reading any of them, so
+        a republish only fetches the files the server says it does not have. Asking over
+        HTTP instead (ETag, If-None-Match) would be the usual way, but this site runs a
+        service worker that answers without the headers that would make it work.
         """
+        def entry(path, content_type):
+            data = path.read_bytes()
+            return {
+                "path": "/" + path.relative_to(output_dir).as_posix(),
+                "type": content_type,
+                "size": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+
         entries = []
         for path in sorted(wiki_dir.rglob("*.html")):
-            entries.append({
-                "path": "/" + path.relative_to(output_dir).as_posix(),
-                "type": "text/html; charset=utf-8",
-            })
+            entries.append(entry(path, "text/html; charset=utf-8"))
         for path in sorted(files_dir.rglob("*.ipynb")):
-            entries.append({
-                "path": "/" + path.relative_to(output_dir).as_posix(),
-                "type": "application/json",
-            })
+            entries.append(entry(path, "application/json"))
 
         # The pages reference this one script; without it a published copy has no theme
         # handling and no Publish button of its own.
         behavior = output_dir / "static" / "wiki_behavior.js"
         if behavior.exists():
-            entries.append({"path": "/static/wiki_behavior.js", "type": "text/javascript; charset=utf-8"})
+            entries.append(entry(behavior, "text/javascript; charset=utf-8"))
 
         target = output_dir / "site-files.json"
-        target.write_text(json.dumps({"version": 1, "files": entries}, indent=2) + "\n", encoding="utf-8")
+        target.write_text(json.dumps({"version": 2, "files": entries}, indent=2) + "\n", encoding="utf-8")
         print(f"[WikiPageAddon] site-files.json: {len(entries)} file(s)")
     
     def _convert_notebook(self, notebook_path, output_file, files_dir, output_dir):

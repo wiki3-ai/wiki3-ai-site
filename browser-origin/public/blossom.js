@@ -176,7 +176,10 @@ async function absentHashes(base, hashes) {
 // `hashes` narrows the upload to the blobs of one publish (hash -> { size, type }). Without
 // it the whole store goes, which is what a backup of the mounted site wants and what
 // publishing a single page does not: the store also holds the tooling's own leftovers.
-export async function backup({ store, server = "/blossom", signer, onProgress, lock = false, hashes } = {}) {
+//
+// `load` supplies the bytes for a hash when they are not in the store -- a republish that
+// only read the pages that changed still has to be able to send one that went missing.
+export async function backup({ store, server = "/blossom", signer, onProgress, lock = false, hashes, load } = {}) {
   const base = (server || "/blossom").replace(/\/+$/, "");
   const unique = hashes || (await store.uniqueHashes());
 
@@ -219,7 +222,7 @@ export async function backup({ store, server = "/blossom", signer, onProgress, l
           present++;
           continue;
         }
-        const bytes = await store.read(hash);
+        const bytes = load ? await load(hash) : await store.read(hash);
         if (!bytes) {
           failures.push([hash, "not in local storage"]);
           continue;

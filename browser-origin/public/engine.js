@@ -324,6 +324,21 @@ export const workerNameFor = (title, fallback = "wiki3-page") => {
   return /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name) ? name : fallback;
 };
 
+/**
+ * A name the caller chose, made legal but otherwise left alone.
+ *
+ * Distinct from `workerNameFor`, which is deriving a name from a title and therefore
+ * prefixes it: passing "wiki3-site" through that would produce "wiki3-wiki3-site".
+ */
+export const workerNameFrom = (name, fallback = "wiki3-page") => {
+  const slug = String(name || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 63);
+  return /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(slug) ? slug : fallback;
+};
+
 // ---- deployment ------------------------------------------------------------
 
 // A standalone Worker with the files inlined. The fallback for when the blob store is
@@ -444,21 +459,34 @@ async function deployAssets(files, account, workerName, onStatus) {
 // like everything else, which makes "has this exact site been published already?" a
 // single HEAD -- the difference between a publish that costs one request and one that
 // costs a request per file.
-async function deployManifest({ site, store, account, workerName, onStatus, onLog, commit = null }) {
+//
+// `tree` is the whole site as { path: { sha256, size, type } }, which a caller can produce
+// without reading every file: a republish only fetches the pages whose ETag moved and
+// takes the rest of the hashes from its own record. `load` becomes the fallback for a blob
+// the server has lost -- the bytes are still reachable at their path.
+async function deployManifest({ site, tree, store, account, workerName, onStatus, onLog, commit = null, load, fallback = null }) {
   const server = `${location.origin}/blossom`;
 
-  const manifest = buildManifest(site, { commit });
-  const tree = manifestTree(manifest.files);
-  const cid = await sha256Hex(tree);
+  const manifestInput = tree
+    ? Object.entries(tree).map(([path, entry]) => ({ path, ...entry }))
+    : site;
+  const manifest = buildManifest(manifestInput, { commit });
+  const treeJson = manifestTree(manifest.files);
+  const cid = await sha256Hex(treeJson);
   manifest.cid = cid;
 
   // `GET /blossom/<cid>` returns the tree itself, so a published site is not just a
   // script: its index is addressable and can be read back by anything that has the CID.
-  const treeBytes = new TextEncoder().encode(tree);
+  const treeBytes = new TextEncoder().encode(treeJson);
   await store.set("/.wiki3/site.json", treeBytes, "application/json");
 
   const hashes = new Map();
   for (const file of site) hashes.set(file.hash, { size: file.data.length, type: file.type });
+  // Every hash the site references, whether or not those bytes are in hand: the server
+  // may already have them, and asking is one request.
+  for (const entry of Object.values(manifest.files)) {
+    if (!hashes.has(entry.sha256)) hashes.set(entry.sha256, { size: entry.size, type: entry.type });
+  }
   hashes.set(cid, { size: treeBytes.length, type: "application/json" });
 
   const stored = await fetch(`${server}/${cid}`, { method: "HEAD" })
@@ -467,12 +495,12 @@ async function deployManifest({ site, store, account, workerName, onStatus, onLo
   let result = { uploaded: 0, present: hashes.size - 1, failures: [] };
   if (stored) {
     onStatus("Nothing new — this exact site is already stored.");
-    onLog?.(`site ${cid.slice(0, 12)} already stored; skipped ${site.length} blob check(s)`);
+    onLog?.(`site ${cid.slice(0, 12)} already stored; skipped ${hashes.size} blob check(s)`);
   } else {
     onStatus("Uploading blobs…");
     // No lock: the write credential is the Cloudflare session, so the same account can
     // keep publishing from any browser.
-    result = await backup({ store, server, hashes });
+    result = await backup({ store, server, hashes, load });
     if (result.failures.length) {
       throw new Error(`blob upload failed for ${result.failures.length} file(s): ${result.failures[0][1]}`);
     }
@@ -487,15 +515,16 @@ async function deployManifest({ site, store, account, workerName, onStatus, onLo
     throw new Error("no public blob URL is configured (BLOB_PUBLIC_URL), so a published Worker could not read the blobs");
   }
 
-  onStatus(`Publishing ${site.length} file(s)…`);
+  const count = Object.keys(manifest.files).length;
+  onStatus(`Publishing ${count} file(s)…`);
   await uploadScript(
     account,
     workerName,
     { main_module: "worker.js", compatibility_date: COMPAT_DATE },
-    readerSource({ manifest, blobs }),
+    readerSource({ manifest, blobs, fallback }),
   );
-  onLog?.(`manifest: ${site.length} path(s), ${hashes.size} blob(s), ${result.uploaded} uploaded`);
-  return { mode: "manifest", uploaded: result.uploaded, present: result.present, manifest, cid };
+  onLog?.(`manifest: ${count} path(s), ${hashes.size} blob(s), ${result.uploaded} uploaded`);
+  return { mode: "manifest", uploaded: result.uploaded, present: result.present, manifest, cid, total: count };
 }
 
 // Attach the published Worker to a hostname. Cloudflare needs the zone id, and the zone
@@ -532,11 +561,18 @@ async function pickAccount({ accountId, onLog }) {
  * options: { title, workerName, accountId, clientId, domain, zone, store }
  */
 export async function publishSite({ files, options = {}, onStatus = () => {}, onLog = () => {} } = {}) {
-  if (!files?.length) throw new Error("There is nothing to publish — the page produced no files.");
+  // Either the bytes or the tree: a republish of an unchanged site knows every hash and
+  // has no reason to hold any of the bytes.
+  if (!files?.length && !options.tree) {
+    throw new Error("There is nothing to publish — the page produced no files.");
+  }
 
   const config = await loadConfig();
   const clientId = options.clientId || config.clientId;
-  const workerName = workerNameFor(options.workerName || options.title || config.workerName);
+  // An explicit name is taken as given; only a name derived from a title is prefixed.
+  const workerName = options.workerName
+    ? workerNameFrom(options.workerName)
+    : workerNameFor(options.title || config.workerName);
   const zone = (options.zone || config.zone || "wiki3.dev").toLowerCase();
   const domain = (options.domain || config.domain || "").toLowerCase();
 
@@ -561,10 +597,39 @@ export async function publishSite({ files, options = {}, onStatus = () => {}, on
   }
   await store.settled();
 
+  // A tree may name files whose bytes the caller did not send, so a hash the store does
+  // not have can still be fetched -- by path, at the origin the site is served from.
+  const pathByHash = new Map();
+  for (const [path, entry] of Object.entries(options.tree || {})) pathByHash.set(entry.sha256, path);
+  for (const file of site) pathByHash.set(file.hash, file.path);
+
+  const load = options.loadFile
+    ? async (hash) => {
+        const local = await store.read(hash);
+        if (local) return local;
+        const path = pathByHash.get(hash);
+        if (!path) return null;
+        onLog?.(`re-reading ${path} — its blob is missing from the store`);
+        const data = await options.loadFile(path);
+        if (data) await store.set(path, data, typeOf(path));
+        return data;
+      }
+    : undefined;
+
   const bytes = site.reduce((total, file) => total + file.data.length, 0);
   let published;
   try {
-    published = await deployManifest({ site, store, account, workerName, onStatus, onLog });
+    published = await deployManifest({
+      site,
+      tree: options.tree || null,
+      store,
+      account,
+      workerName,
+      onStatus,
+      onLog,
+      load,
+      fallback: options.fallback || null,
+    });
   } catch (error) {
     // A locked bucket or a missing blob store should not block publishing, so fall back
     // to shipping the files themselves.
