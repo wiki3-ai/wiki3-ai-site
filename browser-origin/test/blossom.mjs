@@ -1,7 +1,10 @@
 // End-to-end check of the /blossom routes against a running Worker.
 //
-//   npx wrangler dev --local --port 8799      # simulates R2
+//   npx wrangler dev --local --persist-to /tmp/pb-fresh --port 8799   # simulates R2
 //   node test/blossom.mjs http://127.0.0.1:8799
+//
+// Use a throwaway --persist-to: the allow-list checks at the end lock the bucket to
+// a freshly generated key, and a locked bucket refuses later runs.
 //
 // Signs real kind 24242 events with nostr-tools, so it exercises the same auth path a
 // browser client takes. No network access beyond the URL given.
@@ -111,6 +114,36 @@ const removed = await fetch(`${BASE}/blossom/${hash}`, {
 });
 check("owner can delete", removed.status === 200, String(removed.status));
 check("deleted blob is gone", (await fetch(`${BASE}/blossom/${hash}`)).status === 404);
+
+// --- write allow list --------------------------------------------------------
+// Runs last on purpose: locking is one-way for this bucket.
+const allow0 = await (await fetch(`${BASE}/blossom/allow`)).json();
+check("a fresh bucket starts unlocked", allow0.locked === false, JSON.stringify(allow0));
+
+const lockAnonymous = await fetch(`${BASE}/blossom/allow`, { method: "POST" });
+check("locking needs a signature", lockAnonymous.status === 401, String(lockAnonymous.status));
+
+const locked = await fetch(`${BASE}/blossom/allow`, {
+  method: "POST",
+  headers: { authorization: authEvent(key, { action: "allow" }) },
+});
+check("the first key locks the server", locked.status === 200, `${locked.status} ${await locked.text()}`);
+
+const allow1 = await (await fetch(`${BASE}/blossom/allow`)).json();
+check("the allow list reports that key", allow1.locked === true && allow1.pubkeys.includes(pubkey),
+  JSON.stringify(allow1));
+
+const blocked = await upload(authEvent(otherKey, { hash }), body);
+check("a locked server rejects other keys", blocked.status === 403, String(blocked.status));
+
+const stillAllowed = await upload(authEvent(key, { hash }), body);
+check("the locking key can still write", stillAllowed.status === 200, String(stillAllowed.status));
+
+const relock = await fetch(`${BASE}/blossom/allow`, {
+  method: "POST",
+  headers: { authorization: authEvent(otherKey, { action: "allow" }) },
+});
+check("another key cannot take the lock", relock.status === 403, String(relock.status));
 
 console.log(failures ? `${failures} failure(s)` : "all checks passed");
 process.exit(failures ? 1 : 0);

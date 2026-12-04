@@ -5,7 +5,9 @@
 // The token exchange and the Worker upload go through worker.js under /host/api/:
 // api.cloudflare.com sends no CORS headers, so the same-origin Worker relays them.
 
-import { snapshot, storeStats } from "./origin.js";
+import { snapshot, storeStats, store } from "./origin.js";
+import { backup, getSigner } from "./blossom.js";
+import { buildManifest, readerSource } from "./manifest.js";
 
 const AUTH_URL = "https://dash.cloudflare.com/oauth2/auth";
 const RELAY = "/host/api";
@@ -344,6 +346,30 @@ async function deployAssets(files, account, workerName) {
   }, ASSETS_WORKER);
 }
 
+// Every file is already a blob in /blossom, so the published Worker only needs the
+// path -> hash map. Re-publishing an edited page therefore uploads one blob and one
+// few-kilobyte script, and the site reads the rest from the edge cache.
+async function deployManifest(files, account, workerName) {
+  const server = `${location.origin}/blossom`;
+  setStatus("Uploading blobs…");
+  const signer = await getSigner();
+  // Locking here is deliberate: publishing is the act that claims the store.
+  const result = await backup({ store, server, signer, lock: true });
+  if (result.failures.length) {
+    throw new Error(`blob upload failed for ${result.failures.length} file(s): ${result.failures[0][1]}`);
+  }
+
+  const manifest = buildManifest(files);
+  setStatus(`Publishing ${files.length} file(s) as a manifest…`);
+  await uploadScript(
+    account,
+    workerName,
+    { main_module: "worker.js", compatibility_date: COMPAT_DATE },
+    readerSource({ manifest, blobs: server }),
+  );
+  return { mode: "manifest", uploaded: result.uploaded, blobs: manifest };
+}
+
 async function deploy() {
   const files = await snapshot();
   if (!files.length) throw new Error("Mount a folder first — there is nothing to publish.");
@@ -353,16 +379,26 @@ async function deploy() {
   const { workerName } = config();
   const bytes = files.reduce((total, file) => total + file.data.length, 0);
 
-  if (bytes <= INLINE_LIMIT) {
-    setStatus(`Uploading ${files.length} file(s) to “${workerName}”…`);
-    await uploadScript(
-      account,
-      workerName,
-      { main_module: "worker.js", compatibility_date: COMPAT_DATE },
-      buildWorkerSource(files),
-    );
-  } else {
-    await deployAssets(files, account, workerName);
+  // Preferred path: bytes live in the blob store, the Worker is just an index.
+  let published;
+  try {
+    published = await deployManifest(files, account, workerName);
+  } catch (error) {
+    // A locked bucket or a missing blob store should not block publishing, so fall
+    // back to shipping the files themselves.
+    setStatus(`Blob store unavailable (${error.message}) — falling back to inline files…`);
+    if (bytes <= INLINE_LIMIT) {
+      setStatus(`Uploading ${files.length} file(s) to “${workerName}”…`);
+      await uploadScript(
+        account,
+        workerName,
+        { main_module: "worker.js", compatibility_date: COMPAT_DATE },
+        buildWorkerSource(files),
+      );
+    } else {
+      await deployAssets(files, account, workerName);
+    }
+    published = { mode: "inline" };
   }
 
   let url = "";
@@ -390,7 +426,10 @@ async function deploy() {
     link.rel = "noopener";
     result.append(link);
   }
-  setStatus(`Published to ${account.name || account.id} — ${stats.files} file(s), ${stats.blobs} unique blob(s).`);
+  setStatus(
+    `Published to ${account.name || account.id} — ${stats.files} file(s), ${stats.blobs} unique blob(s)` +
+    (published.mode === "manifest" ? `, ${published.uploaded} new blob upload(s).` : ", shipped as inline files."),
+  );
 }
 
 // This module imports origin.js, which opens OPFS with a top-level await. That can

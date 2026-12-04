@@ -62,6 +62,37 @@ blob.
 `test/blossom.mjs` and `test/backup.mjs` run against `npx wrangler dev --local` (which
 simulates R2) and sign real kind 24242 events, so the auth path is exercised end to end.
 
+## Who may write
+
+A shared bucket should not accept writes from anyone who can sign, but the publishing
+key lives in whichever browser is doing the publishing, so it cannot be baked into the
+deployment. Instead the server keeps a small allow list next to the blobs (`_allow.json`,
+which can never collide with a 64-hex key) and the page registers its key the first
+time it publishes:
+
+- `GET /blossom/allow` — public; reports `{locked, pubkeys, source}`.
+- `POST /blossom/allow` — BUD-11 signed, no `x` tag. If nobody is on the list, this key
+  becomes the list (trust on first use); afterwards only an already-listed key can add
+  itself.
+
+The list is enforced on `PUT /upload` and `DELETE`; reads stay public. `ALLOWED_PUBKEYS`
+in `wrangler.toml` still applies on top, for deployments that want it fixed up front.
+Consequence worth knowing: a *different* browser cannot publish to a locked store, and
+locking is one-way for that bucket.
+
+## Publishing as a manifest
+
+`public/manifest.js` turns the mounted site into `path -> {sha256, size, type}` and
+generates the Worker that serves it. The script contains no file contents, only where
+the blobs are (`<host>/blossom`), so its size does not depend on the site; the reader
+fetches a blob once, caches it at the edge (blobs are immutable and named by hash), and
+answers with the manifest's content type plus `x-published-at` and `x-blob-sha256`.
+`/__manifest.json` on the published site dumps the index.
+
+`test/manifest.mjs` runs the generated Worker with stubbed `fetch`/`caches`, so
+routing, cache reuse, 404/405/502 paths and the manifest endpoint are covered without
+deploying anything.
+
 ## Bootstrap, and why it is a page
 
 Two Cloudflare steps stand between an empty account and a working blob store:

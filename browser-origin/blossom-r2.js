@@ -21,6 +21,11 @@ export async function blossomRoute(req, env, ctx, url, verify) {
         supported_buds: [1, 2, 6, 11, 12],
       });
     }
+    if (rest === "/allow") {
+      if (req.method === "GET") return await allowState(env);
+      if (req.method === "POST") return await allowLock(req, env, verify);
+      return json(405, { message: "GET or POST only" });
+    }
     if (req.method === "PUT" && rest === "/upload") return await upload(req, env, ctx, verify);
     if (req.method === "GET" && rest.startsWith("/list/")) return await list(rest.slice(6), env);
 
@@ -39,6 +44,8 @@ export async function blossomRoute(req, env, ctx, url, verify) {
 async function upload(req, env, ctx, verify) {
   const auth = await authorize(req, env, verify);
   if (!auth.ok) return json(auth.status, { message: auth.error });
+  const denied = await denyWrite(env, auth.pubkey);
+  if (denied) return denied;
   if (!HEX64.test(auth.hash || "")) {
     return json(400, { message: 'authorization needs an "x" tag holding the sha256 of the body' });
   }
@@ -123,6 +130,8 @@ async function head(env, ctx, hash) {
 async function remove(req, env, verify, hash) {
   const auth = await authorize(req, env, verify);
   if (!auth.ok) return json(auth.status, { message: auth.error });
+  const denied = await denyWrite(env, auth.pubkey);
+  if (denied) return denied;
 
   const object = await env.R2.head(hash);
   if (object === null) return text(404, "not found\n");
@@ -154,4 +163,65 @@ async function list(pubkey, env) {
   } while (cursor);
 
   return json(200, found);
+}
+
+// ---- write allow list ------------------------------------------------------
+// A shared PoC bucket should not accept writes from anyone who can sign, but the
+// pubkey belongs to whichever browser publishes, so it is registered the first time
+// a page locks it (trust on first use) instead of being baked into the deployment.
+
+const ALLOW_KEY = "_allow.json"; // not 64 hex, so it can never collide with a blob
+
+async function readAllow(env) {
+  const object = await env.R2.get(ALLOW_KEY);
+  if (!object) return [];
+  try {
+    const parsed = JSON.parse(await object.text());
+    return Array.isArray(parsed.pubkeys) ? parsed.pubkeys.filter((key) => HEX64.test(key)) : [];
+  } catch {
+    return [];
+  }
+}
+
+const envAllow = (env) => String(env?.ALLOWED_PUBKEYS || "")
+  .split(",").map((key) => key.trim().toLowerCase()).filter((key) => HEX64.test(key));
+
+// Reads are open; only writing needs the key to be on the list once one exists.
+async function allowState(env) {
+  const stored = await readAllow(env);
+  const configured = envAllow(env);
+  const pubkeys = [...new Set([...configured, ...stored])];
+  return json(200, { locked: pubkeys.length > 0, pubkeys, source: stored.length ? "r2" : configured.length ? "config" : "none" });
+}
+
+async function allowLock(req, env, verify) {
+  const auth = await authorize(req, env, verify);
+  if (!auth.ok) return json(auth.status, { message: auth.error });
+
+  const stored = await readAllow(env);
+  const configured = envAllow(env);
+  const pubkeys = [...new Set([...configured, ...stored])];
+
+  if (pubkeys.length && !pubkeys.includes(auth.pubkey)) {
+    return json(403, { message: "a different key already locked this server", pubkeys });
+  }
+  if (!stored.includes(auth.pubkey)) {
+    await env.R2.put(ALLOW_KEY, JSON.stringify({
+      pubkeys: [...stored, auth.pubkey],
+      lockedAt: new Date().toISOString(),
+    }), { httpMetadata: { contentType: "application/json" } });
+  }
+  return json(200, { locked: true, pubkeys: [...new Set([...configured, ...stored, auth.pubkey])], source: "r2" });
+}
+
+// Returns a response when the write must be refused, null when it may proceed.
+async function denyWrite(env, pubkey) {
+  const stored = await readAllow(env);
+  const pubkeys = [...new Set([...envAllow(env), ...stored])];
+  if (!pubkeys.length) return null;
+  if (pubkeys.includes(pubkey)) return null;
+  return json(403, {
+    message: "this key may not write here; the server is locked to another pubkey",
+    allowed: pubkeys,
+  });
 }

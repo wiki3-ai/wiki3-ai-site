@@ -89,12 +89,55 @@ const authorised = (signer, hash, action) =>
     content: action === "upload" ? "Upload" : "Delete",
   }).then((event) => `Nostr ${base64url(JSON.stringify(event))}`);
 
+// A signed event that carries no blob hash, for actions about the server itself.
+const authoriseServer = (signer, action) =>
+  signer.sign({
+    kind: 24242,
+    created_at: Math.floor(Date.now() / 1000),
+    tags: [
+      ["t", action],
+      ["expiration", String(Math.floor(Date.now() / 1000) + 300)],
+    ],
+    content: "Server authorization",
+  }).then((event) => `Nostr ${base64url(JSON.stringify(event))}`);
+
+// Who may write to this server: an empty list means anyone with a valid signature.
+export async function writeAllowList(server = "/blossom") {
+  const base = (server || "/blossom").replace(/\/+$/, "");
+  const res = await fetch(`${base}/allow`);
+  if (!res.ok) return { locked: false, pubkeys: [], error: `allow list unavailable (${res.status})` };
+  return res.json();
+}
+
+// Lock the server to this browser's key. First writer wins, so this is the step that
+// turns a shared PoC bucket into one only you can upload to.
+export async function lockServer({ server = "/blossom", signer } = {}) {
+  const base = (server || "/blossom").replace(/\/+$/, "");
+  const who = signer || (await getSigner());
+  const res = await fetch(`${base}/allow`, {
+    method: "POST",
+    headers: { authorization: await authoriseServer(who, "allow") },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || `could not lock the server (${res.status})`);
+  return data;
+}
+
 // Upload every blob the server does not already have. Resolves with counts rather than
 // throwing, so a partial backup still reports what happened.
-export async function backup({ store, server = "/blossom", signer, onProgress } = {}) {
+export async function backup({ store, server = "/blossom", signer, onProgress, lock = false } = {}) {
   const base = (server || "/blossom").replace(/\/+$/, "");
   const who = signer || (await getSigner());
   const unique = await store.uniqueHashes();
+
+  let locked = null;
+  if (lock) {
+    try {
+      locked = await lockServer({ server: base, signer: who });
+    } catch (e) {
+      throw new Error(`The blob server is locked to another key: ${e.message}`);
+    }
+  }
 
   let uploaded = 0;
   let present = 0;
@@ -128,5 +171,5 @@ export async function backup({ store, server = "/blossom", signer, onProgress } 
     }
   }
 
-  return { total: unique.size, uploaded, present, failures, pubkey: who.pubkey, source: who.source };
+  return { total: unique.size, uploaded, present, failures, pubkey: who.pubkey, source: who.source, locked };
 }

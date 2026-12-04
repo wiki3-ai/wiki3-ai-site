@@ -30,6 +30,7 @@ user's own Cloudflare account.
 | `public/origin.js` | Tab-side server: request framing, generated listings, relay socket |
 | `public/blobs.js` | Content-addressed store: OPFS blobs named by SHA-256, `index.json` path index, BUD-10 URIs |
 | `public/blossom.js` | Blossom client: signs kind 24242 events (NIP-07 or a local key), uploads only missing blobs |
+| `public/manifest.js` | "A site is an index of hashes": builds the manifest and the reader Worker that serves it |
 | `public/backup.js` | Wires **Back up blobs** to `public/blossom.js` |
 | `public/publish.js` | One-click publish to the user's Cloudflare account (OAuth PKCE + upload) |
 | `public/oauth-callback.html` | Consent popup callback: hands the code back to the opener |
@@ -198,6 +199,12 @@ The tab opens the consent popup, then calls the relay:
 | `POST /host/api/r2-bucket?account=…&name=…` | Creates the blob bucket |
 | `GET /host/api/oauth-clients?account=…` | Lists OAuth clients, so a deleted/stale client ID is visible |
 | `GET /host/api/oauth-client?account=…&client_id=…` | Reads one OAuth client |
+
+**Publish** now works the same way: the files are already blobs, so the uploaded
+Worker contains only `path -> sha256` and reads bytes from `/blossom/<hash>`, keeping
+them in the edge cache. The first publish also locks the blob store to that browser's
+key (`POST /blossom/allow`, first key wins); if the store is unreachable or locked to
+someone else, publishing falls back to shipping the files inline.
 
 The uploaded artifact is one generated Worker (`buildWorkerSource` in `publish.js`)
 with the files base64-inlined, so publishing is a single PUT with no separate assets
