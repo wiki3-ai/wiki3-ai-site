@@ -7,6 +7,8 @@ import os
 from urllib.parse import quote
 from collections import defaultdict
 
+import re
+
 from jinja2 import Environment, FileSystemLoader
 import nbformat
 from nbconvert import HTMLExporter
@@ -239,7 +241,7 @@ class WikiPageAddon(BaseAddon):
 
         body, _ = html_exporter.from_notebook_node(nb, resources=resources)
         with open(output_file, 'w', encoding='utf-8') as f:
-            f.write(body)
+            f.write(self._defer_images(body))
         
         print(f"[WikiPageAddon] Generated: {output_file}")
     
@@ -357,6 +359,28 @@ class WikiPageAddon(BaseAddon):
             f.write(index_html)
         
         print(f"[WikiPageAddon] Generated index page: {index_file}")
+
+    @staticmethod
+    def _defer_images(markup: str) -> str:
+        """Stop remote images from holding the page's load event open.
+
+        A notebook that emits a map or a gallery emits dozens of remote images, and the
+        page is not "loaded" until every one of them has arrived. One slow host -- a
+        wikimedia thumbnail server, say -- leaves the tab spinning for as long as the
+        browser is willing to wait. `loading="lazy"` is the attribute that fixes it.
+
+        It has to go in twice: once for the page, and once inside the escaped payload of
+        an `srcdoc` iframe, which is how folium, plotly and ipywidgets output arrives.
+        Inside an attribute the quotes are `&quot;`, and there is no raw `>` in there
+        either, which is what the patterns below rely on.
+        """
+        markup = re.sub(r'<img (?![^>]{0,200}\bloading=)', '<img loading="lazy" decoding="async" ', markup)
+        markup = re.sub(
+            r'&lt;img (?![^>]{0,200}\bloading=)',
+            '&lt;img loading=&quot;lazy&quot; decoding=&quot;async&quot; ',
+            markup,
+        )
+        return markup
 
     def _extract_notebook_title(self, nb, notebook_path):
         """Best effort to pull a title from the notebook."""

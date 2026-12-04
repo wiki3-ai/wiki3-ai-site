@@ -34,8 +34,8 @@
     {
       "path": "/wiki/map.html",
       "type": "text/html; charset=utf-8",
-      "size": 692512,
-      "sha256": "69538bf40913abfc1e896f453fa0fe23f28e72127f049cef24518bea6c8d9bc6"
+      "size": 698284,
+      "sha256": "2b01d6c9bc6fe0853a81d4d578d4ee1f6124de390bd79055dd671fb8f9b304c0"
     },
     {
       "path": "/wiki/notebooks/anywidget copy.html",
@@ -52,8 +52,8 @@
     {
       "path": "/wiki/notebooks/cat_chase_mouse.html",
       "type": "text/html; charset=utf-8",
-      "size": 7172559,
-      "sha256": "b5453434d823510f83f587ebb3364e31f7286b9c4f7f409eb21e39137afa46fa"
+      "size": 7172623,
+      "sha256": "6b29fc10893e832b3e371e603fb638b0de477babe7dbfd9fcc7becdc6e622de6"
     },
     {
       "path": "/wiki/notebooks/example.html",
@@ -112,8 +112,8 @@
     {
       "path": "/wiki/owners/about.html",
       "type": "text/html; charset=utf-8",
-      "size": 288003,
-      "sha256": "5ec6f7646e9ea1ddbdd1bdc3a47a11893798407df341a7e9652c2d88d084b2df"
+      "size": 288035,
+      "sha256": "67f2523b6e45e364e1b78220c62fc6ef253cc1a811885ded7b747db4607f6b94"
     },
     {
       "path": "/wiki/owners/index.html",
@@ -124,8 +124,8 @@
     {
       "path": "/wiki/owners/slides.html",
       "type": "text/html; charset=utf-8",
-      "size": 3600013,
-      "sha256": "11687b6f53f24f9833514ed6f90ea909f5d7d240b0270142dcf99878c7b7693b"
+      "size": 3600301,
+      "sha256": "eba8af605898b3194d85862a4efdd02362568c3e43422854aeac3794dea6e181"
     },
     {
       "path": "/wiki/prompt_ai.html",
@@ -143,7 +143,7 @@
       "path": "/wiki/webllm.html",
       "type": "text/html; charset=utf-8",
       "size": 390075,
-      "sha256": "f79b88e7a7ad4cd032e7a43fb189fdf395bd7ace2f62d3ce0e3852e3183bd6c0"
+      "sha256": "c892b516927af927c64dfe0f7a245a67fd4374556a53c48426bcf96216d6ff49"
     },
     {
       "path": "/files/about.ipynb",
