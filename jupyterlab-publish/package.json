@@ -1,6 +1,6 @@
 {
   "name": "@wiki3-ai/jupyterlab-publish",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Publish JupyterLite notebooks directly to GitHub with one click",
   "type": "module",
   "main": "dist/index.js",

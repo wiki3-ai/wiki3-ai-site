@@ -103,9 +103,12 @@ const container = {
         // Import dependencies from shared scope
         const notebookModule = await importShared('@jupyterlab/notebook');
         const uiComponents = await importShared('@jupyterlab/ui-components');
-        
+        // The palette is the one place a user reliably finds a command, so ask for it.
+        const apputils = await importShared('@jupyterlab/apputils').catch(() => null);
+
         const { INotebookTracker } = notebookModule;
         const ToolbarButton = uiComponents?.ToolbarButton;
+        const ICommandPalette = apputils?.ICommandPalette;
 
         console.log('[wiki3-publish/federation] Dependencies loaded, creating plugin');
         console.log('[wiki3-publish/federation] ToolbarButton available:', !!ToolbarButton);
@@ -143,8 +146,8 @@ const container = {
           id: '@wiki3-ai/jupyterlab-publish:plugin',
           description: 'Publish JupyterLite notebooks directly to GitHub',
           autoStart: true,
-          requires: [INotebookTracker],
-          activate: (app: any, tracker: any) => {
+          requires: ICommandPalette ? [INotebookTracker, ICommandPalette] : [INotebookTracker],
+          activate: (app: any, tracker: any, palette?: any) => {
             console.log('[wiki3-publish] Extension activated');
 
             // Command ID
@@ -217,6 +220,8 @@ const container = {
               isEnabled: () => tracker.currentWidget !== null
             });
             app.contextMenu.addItem({ command: wiki3CommandId, selector: '.jp-Notebook', rank: 101 });
+            palette?.addItem({ command: wiki3CommandId, category: 'Publish' });
+            palette?.addItem({ command: commandId, category: 'Publish' });
             try {
               app.mainMenu?.fileMenu?.addGroup([{ command: wiki3CommandId }], 41);
             } catch (e) {
@@ -242,7 +247,7 @@ const container = {
               if (ToolbarButton) {
                 // Use proper ToolbarButton from JupyterLab
                 widget = new ToolbarButton({
-                  label: 'Publish',
+                  label: 'Publish GitHub',
                   tooltip: 'Publish this notebook to GitHub',
                   onClick: createPublishHandler(panel)
                 });
@@ -285,6 +290,20 @@ const container = {
                   panel.toolbar.addItem('publish-github', widget);
                 }
                 console.log('[wiki3-publish] Publish button added to toolbar');
+
+                // The site publish is a different destination and must be as visible as
+                // the GitHub one, not buried in a menu.
+                const siteButton = ToolbarButton
+                  ? new ToolbarButton({
+                      label: 'Publish site',
+                      tooltip: 'Render this notebook and publish it from the browser',
+                      onClick: () => app.commands.execute(wiki3CommandId),
+                    })
+                  : null;
+                if (siteButton) {
+                  const placed = panel.toolbar.insertItem(6, 'publish-site', siteButton);
+                  if (!placed) panel.toolbar.addItem('publish-site', siteButton);
+                }
               } catch (e) {
                 console.error('[wiki3-publish] Error adding toolbar button:', e);
                 // Try addItem as fallback
