@@ -76,6 +76,8 @@ interface Engine {
   loadConfig(): Promise<{ clientId?: string; scopes?: string; draftOrigin?: string }>;
   saveConfig(patch: Record<string, unknown>): Record<string, unknown>;
   ensureSession(options?: { clientId?: string; scopes?: string; onStatus?: (text: string) => void }): Promise<unknown>;
+  /** Whether this tab already holds a session, so a publish can start without a popup. */
+  signedIn(): boolean;
   forgetToken(): void;
   promoteDraft(options?: { onStatus?: (text: string) => void; onLog?: (text: string) => void }): Promise<{ cid?: string }>;
 }

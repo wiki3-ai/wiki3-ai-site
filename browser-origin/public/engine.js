@@ -111,6 +111,17 @@ function writeToken(token) {
   }
 }
 
+/**
+ * Whether this tab holds a Cloudflare session that has not been dropped.
+ *
+ * True is not the same as "still valid": the token is proved by `ensureSession` when it is
+ * used. It is enough for the caller to know whether publishing can start without asking,
+ * because a popup opened from a save rather than from a click is a popup the browser blocks.
+ */
+export function signedIn() {
+  return Boolean(readToken());
+}
+
 export function forgetToken() {
   writeToken(null);
 }

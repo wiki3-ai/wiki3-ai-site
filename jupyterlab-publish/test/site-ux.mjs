@@ -39,7 +39,11 @@ const settings = read('src/site-settings.ts');
 // find, no second place to go.
 
 check('saving publishes', federation.includes('if (changed && settings.autoPublish) schedulePublish();'));
-check('a publish is debounced', /setTimeout\(\(\) => void publish\(\), delay\)/.test(federation));
+check('a publish is debounced', /setTimeout\(\(\) => void publishUnattended\(\), delay\)/.test(federation));
+check(
+  'an unattended publish does not open a popup the browser will block',
+  /if \(engine\?\.signedIn\?\.\(\)\)/.test(federation) && /'Sign in'/.test(federation),
+);
 check('publishing after save is a setting', /autoPublish/.test(settings) && /publishDelay/.test(settings));
 check('only one publish runs at a time', /if \(inflight\) return inflight;/.test(federation));
 

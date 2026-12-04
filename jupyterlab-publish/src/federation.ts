@@ -171,10 +171,37 @@ const container = {
             };
 
             let timer = 0;
+
+            /**
+             * Publish after a save, or say why it cannot.
+             *
+             * Signing in opens a Cloudflare consent popup, and a popup opened from a timer
+             * -- a few seconds after a keystroke -- is a popup the browser blocks. So an
+             * unattended publish only runs when this tab already holds a session; when it
+             * does not, the save still happened, the status bar says what is waiting, and
+             * the notification's Sign in button is the user gesture that makes consent work.
+             */
+            const publishUnattended = async () => {
+              const engine = await loadEngine().catch(() => null);
+              if (engine?.signedIn?.()) {
+                await publish();
+                return;
+              }
+              ui.notify('warning', 'Saved here. Sign in to publish this site.', [
+                {
+                  label: 'Sign in',
+                  run: () =>
+                    void signIn(ui, { clientId: settings.clientId, accountId: settings.accountId }).then(
+                      (ok) => (ok ? publish() : undefined),
+                    ),
+                },
+              ]);
+            };
+
             const schedulePublish = () => {
               window.clearTimeout(timer);
               const delay = Math.max(0, settings.publishDelay) * 1000;
-              timer = window.setTimeout(() => void publish(), delay);
+              timer = window.setTimeout(() => void publishUnattended(), delay);
             };
 
             // Commit, revert and history for the open file. File commands, so they are
