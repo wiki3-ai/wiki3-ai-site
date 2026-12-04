@@ -1,6 +1,7 @@
 (function() {
   const body = document.body;
   const status = document.getElementById('wiki-share-status');
+
   const applyTheme = (isDark) => {
     body.classList.toggle('jp-mod-dark', isDark);
     body.classList.toggle('jp-mod-light', !isDark);
@@ -14,6 +15,7 @@
   } else if (media.addListener) {
     media.addListener((event) => applyTheme(event.matches));
   }
+
   const announce = (message) => {
     if (!status) {
       return;
@@ -21,24 +23,204 @@
     status.textContent = message;
     window.setTimeout(() => { status.textContent = ''; }, 1500);
   };
+
+  // ---- publishing ---------------------------------------------------------
+  // The site publishes itself from the page it is served on: no editor, no second
+  // window. `/site-files.json` is written by the build and lists exactly what a publish
+  // ships -- the rendered pages and the notebooks they render, not the JupyterLite app
+  // shell, which is identical for every visitor and most of the bytes.
+
+  const ENGINE_URL = '/wiki3/engine.js?v=1';
+  const FILE_LIST = '/site-files.json';
+  const WORKER_NAME = 'wiki3-site';
+  // Enough parallelism to hide latency, few enough that a phone is not asked to hold the
+  // whole site in flight at once.
+  const FETCH_CONCURRENCY = 6;
+
+  let running = false;
+
+  function panel(title) {
+    const root = document.createElement('div');
+    root.setAttribute('role', 'dialog');
+    root.style.cssText =
+      'position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;' +
+      'background:rgba(0,0,0,.45)';
+
+    const box = document.createElement('div');
+    box.style.cssText =
+      'background:var(--jp-layout-color1,#fff);color:var(--jp-ui-font-color1,#111);' +
+      'border-radius:8px;padding:20px 24px;width:min(34rem,calc(100vw - 2rem));' +
+      'max-height:80vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.3);' +
+      'font:13px/1.6 system-ui,sans-serif';
+
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    heading.style.cssText = 'margin:0 0 12px;font-size:15px';
+
+    const line = document.createElement('p');
+    line.textContent = 'Starting…';
+    line.style.cssText = 'margin:0 0 16px;opacity:.85';
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+
+    box.append(heading, line, actions);
+    root.append(box);
+    document.body.append(root);
+
+    const button = (label, onClick, primary) => {
+      const element = document.createElement('button');
+      element.type = 'button';
+      element.textContent = label;
+      element.className = primary ? 'jp-mod-accept' : '';
+      element.style.cssText =
+        'padding:5px 12px;border-radius:4px;border:1px solid var(--jp-border-color1,#ccc);' +
+        'background:var(--jp-layout-color2,#eee);cursor:pointer;font:inherit';
+      element.addEventListener('click', onClick);
+      actions.append(element);
+      return element;
+    };
+
+    const note = (text) => {
+      const element = document.createElement('p');
+      element.style.cssText = 'margin:0 0 10px';
+      element.textContent = text;
+      box.insertBefore(element, actions);
+      return element;
+    };
+
+    const link = (href, text) => {
+      const element = document.createElement('a');
+      element.href = href;
+      element.textContent = text;
+      element.target = '_blank';
+      element.rel = 'noopener';
+      element.style.cssText = 'display:block;margin:0 0 14px;color:#176b4a;word-break:break-all';
+      box.insertBefore(element, actions);
+      return element;
+    };
+
+    return {
+      setStatus: (text) => { line.textContent = text; },
+      close: () => root.remove(),
+      done: (result) => {
+        heading.textContent = 'Published';
+        line.textContent = '';
+        note(`${result.workerName} → ${result.account}: ${result.files} file(s), ` +
+             `${result.blobs} blob(s), ${result.uploaded} new upload(s).`);
+        if (result.domainError) {
+          note(`Custom domain not attached: ${result.domainError}`);
+        }
+        const href = result.url || result.workerUrl;
+        link(href || 'https://dash.cloudflare.com/?to=/:account/workers-and-pages',
+             href || 'Open Workers & Pages');
+        button('Close', () => root.remove(), true);
+      },
+      fail: (message, needsSetup) => {
+        heading.textContent = 'Publish failed';
+        line.textContent = message;
+        line.style.opacity = '1';
+        if (needsSetup) {
+          link('/wiki3/setup', 'Open publisher setup ↗');
+          button('Cancel', () => root.remove(), false);
+        } else {
+          button('Close', () => root.remove(), true);
+        }
+      },
+    };
+  }
+
+  /** Fetch a list of paths in small parallel batches. */
+  async function fetchFiles(entries, onProgress) {
+    const files = new Array(entries.length);
+    let cursor = 0;
+    let done = 0;
+
+    const worker = async () => {
+      while (cursor < entries.length) {
+        const index = cursor++;
+        const entry = entries[index];
+        const response = await fetch(entry.path, { cache: 'no-cache' });
+        if (!response.ok) {
+          throw new Error(`${entry.path} answered ${response.status}`);
+        }
+        files[index] = {
+          path: entry.path,
+          type: entry.type,
+          data: new Uint8Array(await response.arrayBuffer()),
+        };
+        done += 1;
+        onProgress && onProgress(`Collecting pages (${done}/${entries.length})…`);
+      }
+    };
+
+    const batch = Math.min(FETCH_CONCURRENCY, entries.length);
+    await Promise.all(Array.from({ length: batch }, worker));
+    return files;
+  }
+
+  async function publish(trigger) {
+    if (running) {
+      return;
+    }
+    running = true;
+    const label = trigger ? trigger.textContent : '';
+    if (trigger) {
+      trigger.disabled = true;
+      trigger.textContent = 'publishing…';
+    }
+
+    const ui = panel('Publishing this site');
+    try {
+      const listResponse = await fetch(FILE_LIST, { cache: 'no-cache' });
+      if (!listResponse.ok) {
+        throw new Error(`${FILE_LIST} is missing, so there is no list of pages to publish.`);
+      }
+      const list = await listResponse.json();
+      const entries = Array.isArray(list.files) ? list.files : [];
+      if (!entries.length) {
+        throw new Error('The site lists no pages to publish.');
+      }
+
+      const files = await fetchFiles(entries, (text) => ui.setStatus(text));
+
+      // `/` has to answer, and the site's own index is the JupyterLite app, which this
+      // publish does not ship. The wiki index is what the site shows at startup.
+      const index = files.find((file) => file.path === '/wiki/index.html');
+      if (index) {
+        files.push({ path: '/index.html', type: index.type, data: index.data });
+      }
+
+      ui.setStatus('Loading the publish engine…');
+      const engine = await import(ENGINE_URL);
+      const result = await engine.publishSite({
+        files,
+        options: { workerName: WORKER_NAME },
+        onStatus: (text) => ui.setStatus(text),
+        onLog: (text) => console.log('[wiki3 publish]', text),
+      });
+      console.log('[wiki3 publish]', result.url, 'cid', result.cid || '(none)');
+      ui.done(result);
+      announce('Published.');
+    } catch (error) {
+      const message = String((error && error.message) || error);
+      console.error('[wiki3 publish]', error);
+      ui.fail(message, /client|oauth/i.test(message));
+    } finally {
+      running = false;
+      if (trigger) {
+        trigger.disabled = false;
+        trigger.textContent = label;
+      }
+    }
+  }
+
   body.addEventListener('click', (event) => {
-    const trigger = event.target.closest('[data-share]');
+    const trigger = event.target.closest('[data-publish]');
     if (!trigger) {
       return;
     }
     event.preventDefault();
-    const shareTarget = trigger.getAttribute('data-share') || window.location.pathname;
-    const url = new URL(shareTarget, window.location.origin).toString();
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(() => {
-        trigger.classList.add('wiki-share-success');
-        window.setTimeout(() => trigger.classList.remove('wiki-share-success'), 1500);
-        announce('Link copied to clipboard.');
-      }).catch(() => {
-        window.prompt('Copy this link', url);
-      });
-    } else {
-      window.prompt('Copy this link', url);
-    }
+    publish(trigger);
   });
 })();

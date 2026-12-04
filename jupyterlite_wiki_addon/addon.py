@@ -1,6 +1,7 @@
 from importlib.metadata import version
 from pathlib import Path
 import html
+import json
 import os
 from urllib.parse import quote
 from collections import defaultdict
@@ -114,6 +115,47 @@ class WikiPageAddon(BaseAddon):
                     (self._generate_index_page, [wiki_dir, files_dir, output_dir, subdir]),
                 ],
             )
+
+        # One list of what a publish ships. The build knows; a browser crawling links to
+        # guess would not.
+        yield self.task(
+            name="generate:site-files",
+            doc="list the files a publish ships",
+            file_dep=list(all_output_files) + [index_file, output_dir / "static" / "wiki_behavior.js"],
+            targets=[output_dir / "site-files.json"],
+            actions=[
+                (self._write_site_files, [output_dir, wiki_dir, files_dir]),
+            ],
+        )
+
+    def _write_site_files(self, output_dir, wiki_dir, files_dir):
+        """The publish set: the rendered pages, plus the notebooks they came from.
+
+        Not the JupyterLite app shell. That is identical for every visitor and already
+        served from this origin, so copying it into each account would be duplication --
+        and it is most of the bytes in the build.
+        """
+        entries = []
+        for path in sorted(wiki_dir.rglob("*.html")):
+            entries.append({
+                "path": "/" + path.relative_to(output_dir).as_posix(),
+                "type": "text/html; charset=utf-8",
+            })
+        for path in sorted(files_dir.rglob("*.ipynb")):
+            entries.append({
+                "path": "/" + path.relative_to(output_dir).as_posix(),
+                "type": "application/json",
+            })
+
+        # The pages reference this one script; without it a published copy has no theme
+        # handling and no Publish button of its own.
+        behavior = output_dir / "static" / "wiki_behavior.js"
+        if behavior.exists():
+            entries.append({"path": "/static/wiki_behavior.js", "type": "text/javascript; charset=utf-8"})
+
+        target = output_dir / "site-files.json"
+        target.write_text(json.dumps({"version": 1, "files": entries}, indent=2) + "\n", encoding="utf-8")
+        print(f"[WikiPageAddon] site-files.json: {len(entries)} file(s)")
     
     def _convert_notebook(self, notebook_path, output_file, files_dir, output_dir):
         """Convert a single notebook to HTML"""
@@ -176,9 +218,9 @@ class WikiPageAddon(BaseAddon):
                     },
                     {
                         "kind": "button",
-                        "label": "share",
-                        "share_href": '/' + quote(static_output.as_posix(), safe='/'),
-                        "aria_label": "Copy share link",
+                        "label": "publish",
+                        "publish_path": '/' + quote(static_output.as_posix(), safe='/'),
+                        "aria_label": "Publish this site",
                     },
                 ],
             },

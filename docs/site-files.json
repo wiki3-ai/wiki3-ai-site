@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "path": "/wiki/about.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/ai-sdk-kernel.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/built-in-chat.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/chromeai.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/index.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/map.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/anywidget copy.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/anywidget.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/cat_chase_mouse.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/example.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/foo.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/index.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/prompt.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/test.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/webllm-comet.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/webllm-javascript.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/webllm-micropip-local.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/notebooks/webllm-micropip.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/owners/about.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/owners/index.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/owners/slides.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/prompt_ai.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/webllm-kernel.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/wiki/webllm.html",
+      "type": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/files/about.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/ai-sdk-kernel.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/built-in-chat.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/chromeai.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/map.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/anywidget copy.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/anywidget.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/cat_chase_mouse.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/example.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/foo.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/prompt.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/test.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/webllm-comet.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/webllm-javascript.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/webllm-micropip-local.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/notebooks/webllm-micropip.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/owners/about.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/owners/slides.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/prompt_ai.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/webllm-kernel.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/files/webllm.ipynb",
+      "type": "application/json"
+    },
+    {
+      "path": "/static/wiki_behavior.js",
+      "type": "text/javascript; charset=utf-8"
+    }
+  ]
+}

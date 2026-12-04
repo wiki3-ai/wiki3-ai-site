@@ -129,8 +129,8 @@
              {% if action.new_tab %} target="_blank" rel="noopener noreferrer"{% endif %}
              {% if action.download %} download aria-label="Download" title="Download"{% endif %}>{{ action.label }}</a>
         {% else %}
-          <button type="button" class="jp-Button" data-share="{{ action.share_href }}"
-                  aria-label="{{ action.aria_label }}">{{ action.label }}</button>
+          <button type="button" class="jp-Button wiki-publish-button" data-publish="{{ action.publish_path }}"
+                  aria-label="{{ action.aria_label }}" title="{{ action.aria_label }}">{{ action.label }}</button>
         {% endif %}
       {% endfor %}
     </div>
