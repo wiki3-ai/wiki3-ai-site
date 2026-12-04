@@ -4,6 +4,7 @@
  */
 
 import { injectStyles, handlePublish } from './index';
+import { publishNotebook } from './notebook-publish';
 
 // Type-safe window access
 const win = window as any;
@@ -191,6 +192,36 @@ const container = {
                 showSettingsDialog(loadSettings(), saveSettings);
               }
             });
+
+            // Browser-hosted publishing: render the notebook and hand the files to the
+            // control page, which stores them content-addressed and publishes them.
+            const wiki3CommandId = 'wiki3-publish:publish-to-wiki3';
+            app.commands.addCommand(wiki3CommandId, {
+              label: 'Publish notebook to wiki3 (browser)',
+              caption: 'Render this notebook to static HTML and publish it from the browser',
+              execute: async () => {
+                const current = tracker.currentWidget;
+                if (!current) {
+                  alert('No notebook is currently open');
+                  return;
+                }
+                try {
+                  const settings = loadSettings() as any;
+                  const result = await publishNotebook(current, { host: settings.wiki3Host });
+                  console.log('[wiki3-publish] mounted', result.count, 'file(s) for', result.title);
+                } catch (err: any) {
+                  console.error('[wiki3-publish] wiki3 publish error:', err);
+                  alert(`Publishing failed: ${err?.message || err}`);
+                }
+              },
+              isEnabled: () => tracker.currentWidget !== null
+            });
+            app.contextMenu.addItem({ command: wiki3CommandId, selector: '.jp-Notebook', rank: 101 });
+            try {
+              app.mainMenu?.fileMenu?.addGroup([{ command: wiki3CommandId }], 41);
+            } catch (e) {
+              console.log('[wiki3-publish] Could not add wiki3 command to File menu:', e);
+            }
 
             // Try to add settings to Settings menu
             try {

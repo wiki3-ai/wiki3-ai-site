@@ -1,6 +1,7 @@
 # Publishing wiki3.ai sites from the notebook
 
-Status: seam in place, pipeline still to build.
+Status: the seam and the notebook exporter exist; the round trip has not been run
+inside a JupyterLite build yet.
 
 The goal is one button in wiki3.ai that turns the notebooks you are looking at into a
 static site, stored as content-addressed blobs, with a git history, and served from a
@@ -85,6 +86,11 @@ not bytes.
 
 1. **Export the open notebook to HTML** in the extension, and post it to the control
    page via `wiki3-mount`. Verify by publishing that page.
+   *Implemented* in `jupyterlab-publish/src/notebook-html.ts` (cells → HTML through the
+   panel's rendermime, one small stylesheet, source `.ipynb` alongside) and
+   `notebook-publish.ts` / `wiki3-host.ts` (open the page, wait for `wiki3-ready`, post).
+   Command: **Publish notebook to wiki3 (browser)**. Needs a run inside a real
+   JupyterLite build to confirm the rendermime walk against live widgets.
 2. **Export the whole notebook directory** (or a chosen subset) into a site: index page,
    one HTML page per notebook, assets from the files it references.
 3. **Publish from wiki3.ai itself**: its own OAuth client + redirect (`wiki3.ai`), so the

@@ -1,1 +1,1 @@
-{"version":3,"file":"federation.d.ts","sourceRoot":"","sources":["../src/federation.ts"],"names":[],"mappings":"AAAA;;;GAGG;AAiFH,QAAA,MAAM,SAAS;IACb,IAAI,gBAAgB,GAAG;IASvB,GAAG,WAAiB,MAAM;;;;IA2L1B,WAAW,EAAU,GAAG;CACzB,CAAC;eAqFa,SAAS"}
+{"version":3,"file":"federation.d.ts","sourceRoot":"","sources":["../src/federation.ts"],"names":[],"mappings":"AAAA;;;GAGG;AAkFH,QAAA,MAAM,SAAS;IACb,IAAI,gBAAgB,GAAG;IASvB,GAAG,WAAiB,MAAM;;;;IAyN1B,WAAW,EAAU,GAAG;CACzB,CAAC;eAqFa,SAAS"}

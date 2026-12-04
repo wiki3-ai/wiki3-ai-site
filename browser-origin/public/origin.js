@@ -96,6 +96,11 @@ const ALLOWED_SENDERS = [
   ...(new URLSearchParams(location.search).get("allow") || "").split(",").filter(Boolean),
 ];
 
+// A window that opened us (wiki3.ai) waits for this before posting a bundle.
+if (window.opener) {
+  try { window.opener.postMessage({ type: "wiki3-ready", origin: location.origin }, "*"); } catch {}
+}
+
 window.addEventListener("message", (event) => {
   if (!ALLOWED_SENDERS.includes(event.origin)) return;
   const message = event.data || {};
