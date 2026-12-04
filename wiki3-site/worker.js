@@ -149,7 +149,10 @@ public ID in this browser. Nothing secret is kept.</p>
         method: "POST",
         headers: { ...auth(), "content-type": "application/json" },
         body: JSON.stringify({
-          client_name: "wiki3 publish",
+          // The host belongs in the name. Four clients all called "wiki3 publish" cannot be
+          // told apart in the console, and the callback URI is the only thing that
+          // distinguishes them.
+          client_name: "Wiki3 Publish — " + location.host,
           client_uri: location.origin,
           grant_types: ["authorization_code"],
           response_types: ["code"],
@@ -191,21 +194,40 @@ public ID in this browser. Nothing secret is kept.</p>
       for (const client of clients) {
         const row = document.createElement("div");
         const id = client.client_id || client.id;
-        const redirects = (client.redirect_uris || []).join(", ") || "(no redirect URIs)";
+        const redirects = client.redirect_uris || [];
+        const hosts = redirects.map((uri) => {
+          try { return new URL(uri).host; } catch (error) { return ""; }
+        }).filter((host, index, all) => host && all.indexOf(host) === index);
+        // The question being asked is "which of these is the one for this page", so the
+        // client whose callback matches this origin says so, in words, and comes first.
+        const mine = redirects.indexOf(location.origin + "/host/oauth-callback") >= 0;
+        const inUse = id === saved.clientId;
+        const name = document.createElement("span");
+        name.textContent = (mine ? "This site — " : (hosts[0] || "Other host") + " — ") +
+          (client.client_name || "(unnamed)") + " — ";
+        const code = document.createElement("code");
+        code.textContent = id;
+        const detail = document.createElement("span");
+        detail.style.opacity = ".75";
+        detail.textContent = redirects.length
+          ? " — callback: " + hosts.join(", ") + (mine ? "" : " (not this host)")
+          : " — no callback URI, so it cannot be used";
         const pick = document.createElement("button");
         pick.type = "button";
-        pick.textContent = "Use this";
+        pick.textContent = inUse ? "In use" : "Use this";
+        pick.disabled = inUse;
         pick.style.cssText = "margin:0 0 0 .5rem;padding:.15rem .6rem";
         pick.addEventListener("click", () => {
           \$("client").value = id;
           keep({ clientId: id, accountId: account });
           setStatus("Saved " + (client.client_name || id) + ". Press Publish in the editor.");
         });
-        row.append((client.client_name || "(unnamed)") + " — " + id + " — redirect: " + redirects);
-        row.append(pick);
-        list.append(row);
+        row.append(name, code, detail, pick);
+        if (mine) list.prepend(row);
+        else list.append(row);
       }
-      setStatus("Found " + clients.length + " client(s). The one that works has redirect " + location.origin + "/host/oauth-callback.");
+      setStatus("Found " + clients.length + " client(s). The one this host needs has callback " +
+        location.origin + "/host/oauth-callback" + (saved.clientId ? "; in use: " + saved.clientId : ""));
     } catch (error) {
       setStatus(String(error.message || error), true);
     } finally {
