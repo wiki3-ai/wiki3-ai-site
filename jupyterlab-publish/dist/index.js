@@ -1645,9 +1645,11 @@ footer.source{margin-top:3rem;color:var(--muted);font-size:.85rem;text-align:cen
                 let widget;
                 if (ToolbarButton) {
                   widget = new ToolbarButton({
-                    label: "Publish GitHub",
-                    tooltip: "Publish this notebook to GitHub",
-                    onClick: createPublishHandler(panel)
+                    label: "Publish",
+                    tooltip: "Publish this notebook (browser \u2192 Cloudflare)",
+                    // One button, one destination: the toolbar is for the product's publish.
+                    // GitHub keeps its command and palette entry.
+                    onClick: () => app.commands.execute(wiki3CommandId)
                   });
                   console.log("[wiki3-publish] Created ToolbarButton widget");
                 } else {
@@ -1658,7 +1660,7 @@ footer.source{margin-top:3rem;color:var(--muted);font-size:.85rem;text-align:cen
                   <span class="jp-ToolbarButtonComponent-icon">${getUploadIconSvg()}</span>
                   <span class="jp-ToolbarButtonComponent-label">Publish</span>
                 `;
-                  btn.addEventListener("click", createPublishHandler(panel));
+                  btn.addEventListener("click", () => app.commands.execute(wiki3CommandId));
                   const wrapper = document.createElement("div");
                   wrapper.className = "jp-ToolbarButton";
                   wrapper.appendChild(btn);
@@ -1688,16 +1690,6 @@ footer.source{margin-top:3rem;color:var(--muted);font-size:.85rem;text-align:cen
                     panel.toolbar.addItem("publish-github", widget);
                   }
                   console.log("[wiki3-publish] Publish button added to toolbar");
-                  const siteButton = ToolbarButton ? new ToolbarButton({
-                    label: "Publish site",
-                    tooltip: "Render this notebook and publish it from the browser",
-                    onClick: () => app.commands.execute(wiki3CommandId)
-                  }) : null;
-                  if (siteButton) {
-                    const placed = panel.toolbar.insertItem(6, "publish-site", siteButton);
-                    if (!placed)
-                      panel.toolbar.addItem("publish-site", siteButton);
-                  }
                 } catch (e) {
                   console.error("[wiki3-publish] Error adding toolbar button:", e);
                   try {

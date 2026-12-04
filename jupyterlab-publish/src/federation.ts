@@ -247,9 +247,11 @@ const container = {
               if (ToolbarButton) {
                 // Use proper ToolbarButton from JupyterLab
                 widget = new ToolbarButton({
-                  label: 'Publish GitHub',
-                  tooltip: 'Publish this notebook to GitHub',
-                  onClick: createPublishHandler(panel)
+                  label: 'Publish',
+                  tooltip: 'Publish this notebook (browser → Cloudflare)',
+                  // One button, one destination: the toolbar is for the product's publish.
+                  // GitHub keeps its command and palette entry.
+                  onClick: () => app.commands.execute(wiki3CommandId)
                 });
                 console.log('[wiki3-publish] Created ToolbarButton widget');
               } else {
@@ -261,7 +263,7 @@ const container = {
                   <span class="jp-ToolbarButtonComponent-icon">${getUploadIconSvg()}</span>
                   <span class="jp-ToolbarButtonComponent-label">Publish</span>
                 `;
-                btn.addEventListener('click', createPublishHandler(panel));
+                btn.addEventListener('click', () => app.commands.execute(wiki3CommandId));
 
                 const wrapper = document.createElement('div');
                 wrapper.className = 'jp-ToolbarButton';
@@ -291,19 +293,6 @@ const container = {
                 }
                 console.log('[wiki3-publish] Publish button added to toolbar');
 
-                // The site publish is a different destination and must be as visible as
-                // the GitHub one, not buried in a menu.
-                const siteButton = ToolbarButton
-                  ? new ToolbarButton({
-                      label: 'Publish site',
-                      tooltip: 'Render this notebook and publish it from the browser',
-                      onClick: () => app.commands.execute(wiki3CommandId),
-                    })
-                  : null;
-                if (siteButton) {
-                  const placed = panel.toolbar.insertItem(6, 'publish-site', siteButton);
-                  if (!placed) panel.toolbar.addItem('publish-site', siteButton);
-                }
               } catch (e) {
                 console.error('[wiki3-publish] Error adding toolbar button:', e);
                 // Try addItem as fallback
