@@ -95,8 +95,11 @@ building `jp-Cell` DOM by hand), `highlight.ts` (Lezer instead of Shiki) and `ap
 (scraping the running theme's CSS variables). Two renderers meant two answers to "what does
 this notebook look like".
 
-The renderer is loaded lazily and only by the authoring app. It is never referenced by a
-published page: those contain no `<script>` at all.
+The renderer is loaded lazily and only by the authoring app. A published page never
+loads it: the page is finished HTML. What a published page *does* load is the site's one
+enhancement, `/static/wiki_behavior.js`, which makes the publish button open the lab. It
+is marked `data-wiki3-external` so the preview drops it, and the page reads correctly
+without it. An exported file carries no script at all.
 
 ## 4. Verifying it
 

@@ -142,11 +142,15 @@ safest failure mode.
 ## The site is HTML; JavaScript is only for enhancement
 
 What a reader downloads is a finished document: cells, outputs, syntax-highlighted code
-and typeset maths are all in the file, and the stylesheet is inline. A published page
-contains **no `<script>` at all** — verified on `files/map.ipynb`: 540 KB, 11 highlighted
-code blocks, 2 typeset equations, 0 scripts. The one script a site *may* load is
-`static/wiki_behavior.js`, which turns the `publish` button in the navigation into a link
-into the lab. Remove it and every page still reads correctly.
+and typeset maths are all in the file, and the stylesheet is inline. An **exported** page
+contains no script at all — verified on `files/map.ipynb`: 538 KB, 11 highlighted code
+blocks, 2 typeset equations, 0 scripts.
+
+A **published** page carries exactly one script, `/static/wiki_behavior.js`, marked
+`data-wiki3-external`. It is the enhancement that turns the `publish` button and the theme
+into behaviour; with it removed every page still reads correctly, which is why the preview
+drops any line carrying that marker. Nothing else about the page is generated at read
+time, and if the script fails to load the page is still complete.
 
 This is why rendering happens at save/sync time rather than in the reader's browser: the
 renderer (Shiki, MathJax, minijinja) is an authoring tool, and it is loaded only by the

@@ -110,6 +110,9 @@ check('the exporter was given the saved notebook, not a summary',
 check('the exporter was asked for the site template',
   rendered[0].settings.template === 'wiki3-site' &&
     rendered[0].settings.templates.some((template) => template.name === 'wiki3-site'));
+check('a published page loads the enhancement, marked as external',
+  rendered[0].settings.templates[0].source.includes('/static/wiki_behavior.js') &&
+    rendered[0].settings.templates[0].source.includes('data-wiki3-external'));
 
 const mapPage = page('/wiki/map.html').text;
 check('page title comes from the first heading', /<title>The Map<\/title>/.test(mapPage), mapPage.match(/<title>.*<\/title>/)?.[0]);
@@ -125,7 +128,11 @@ check('the root index links the folder', rootIndex.includes('href="./notes/index
 check('the nested index lists its notebooks only',
   page('/wiki/notes/index.html').text.includes('href="one.html"') && !page('/wiki/notes/index.html').text.includes('map.html'));
 check('an index uses the renderer\'s stylesheet', rootIndex.includes('--stub: 1'));
-check('an index is static HTML with no scripts', !/<script/i.test(rootIndex));
+const indexScripts = rootIndex.match(/<script[^>]*>/g) || [];
+check('an index carries the site enhancement and nothing else',
+  indexScripts.length === 1 && indexScripts[0].includes('/static/wiki_behavior.js') &&
+    indexScripts[0].includes('data-wiki3-external'),
+  indexScripts.join(' '));
 
 check('the sources written are the notebooks, as JSON',
   page('/files/notes/one.ipynb').text.includes('"cell_type": "markdown"'));

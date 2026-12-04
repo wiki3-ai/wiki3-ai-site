@@ -24,40 +24,89 @@ export function escapeHtml(value: unknown): string {
 export const SITE_TEMPLATE = `{% extends "base" %}
 {% block extra_head %}
 <style>{{ site_style }}</style>
+<script src="/static/wiki_behavior.js" defer data-wiki3-external></script>
 {% endblock %}
 {% block before_notebook %}{{ nav_html }}{% endblock %}
 `;
 
 /** Site styles, applied after the exporter's stylesheet. */
 export const SITE_STYLE = `
+/* The bar the page is read under: identity and breadcrumbs on the left, actions on the
+   right. Sticky, so the edit and publish actions are reachable from the middle of a long
+   notebook, and full width, so it reads as chrome rather than as part of the document. */
 .wiki-nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
-  gap: 0.5em;
-  flex-wrap: wrap;
-  margin: 0 auto 1.5em;
-  padding: 0 0.5em 0.75em;
-  max-width: 992px;
-  font-size: 0.875rem;
+  gap: 0.5rem;
+  flex-wrap: nowrap;
+  padding: 0.5rem 1rem;
+  background: var(--page-bg);
   border-bottom: 1px solid var(--border-color);
+  font-family: var(--font-family);
+  font-size: 0.8125rem;
+  line-height: 1.5;
 }
-.wiki-nav a, .wiki-nav button {
-  font: inherit;
-  color: var(--link-color);
-  background: none;
-  border: 1px solid transparent;
+.wiki-nav-left {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.wiki-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.wiki-nav-right::-webkit-scrollbar { display: none; }
+
+.wiki-nav a,
+.wiki-nav button {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0.2rem 0.65rem;
   border-radius: 4px;
-  padding: 0.15em 0.5em;
+  border: 1px solid var(--border-color);
+  background: var(--subtle-bg);
+  color: var(--text-color);
+  font: inherit;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
 }
-.wiki-nav a:hover, .wiki-nav button:hover {
-  background: var(--subtle-bg);
-  border-color: var(--border-color);
+.wiki-nav button { appearance: none; -webkit-appearance: none; }
+.wiki-nav a:hover,
+.wiki-nav button:hover {
+  border-color: var(--link-color);
+  background: var(--page-bg);
 }
-.wiki-nav .wiki-home { font-weight: 600; }
-.wiki-nav .wiki-actions { margin-left: auto; display: flex; gap: 0.25em; }
+.wiki-nav a:focus-visible,
+.wiki-nav button:focus-visible {
+  outline: 2px solid var(--link-color);
+  outline-offset: 2px;
+}
+.wiki-nav .wiki-home {
+  border-color: transparent;
+  background: none;
+  font-weight: 600;
+  padding-left: 0;
+}
 .wiki-nav .wiki-sep { color: var(--muted-color); }
+.wiki-nav .wiki-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--text-color);
+}
 
 .wiki-list {
   list-style: none;
@@ -68,30 +117,31 @@ export const SITE_STYLE = `
 .wiki-row {
   display: flex;
   align-items: center;
-  gap: 0.75em;
-  padding: 0.5em 0.75em;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--border-color);
 }
 .wiki-row:last-child { border-bottom: none; }
 .wiki-name { flex: 1; min-width: 0; }
 .wiki-name a { color: var(--link-color); text-decoration: none; }
 .wiki-name a:hover { text-decoration: underline; }
-.wiki-actions { display: flex; gap: 0.25em; }
+.wiki-actions { display: flex; gap: 0.35rem; }
 .wiki-action-button {
   font: inherit;
-  font-size: 0.8rem;
-  color: var(--muted-color);
+  font-size: 0.75rem;
+  color: var(--text-color);
   border: 1px solid var(--border-color);
+  background: var(--subtle-bg);
   border-radius: 4px;
-  padding: 0.1em 0.5em;
+  padding: 0.1rem 0.5rem;
   text-decoration: none;
 }
-.wiki-action-button:hover { background: var(--subtle-bg); }
+.wiki-action-button:hover { border-color: var(--link-color); }
 .wiki-intro {
-  margin: 0 auto 1.5em;
+  margin: 1.5rem auto 1rem;
   max-width: 992px;
-  padding: 0 0.5em;
-  color: var(--muted-color);
+  padding: 0 1rem;
+  font-size: 1.5rem;
 }
 `;
 
@@ -106,8 +156,12 @@ export interface Action {
   download?: boolean;
 }
 
-/** The navigation bar: breadcrumbs on the left, per-page actions on the right. */
+/**
+ * The bar a page is read under: where you are on the left, what you can do on the
+ * right. `title` is the page's own heading, so the bar and the document agree.
+ */
 export function navHtml(options: {
+  title?: string;
   crumbs?: Crumb[];
   actions?: Action[];
   publishPath?: string;
@@ -134,11 +188,18 @@ export function navHtml(options: {
       ` aria-label="Publish this site" title="Publish this site">publish</button>`
     : '';
 
+  const title = options.title
+    ? `<span class="wiki-title" title="${escapeHtml(options.title)}">${escapeHtml(options.title)}</span>`
+    : '';
+
   return (
     `<nav class="wiki-nav" aria-label="Site">` +
+    `<span class="wiki-nav-left">` +
     `<a class="wiki-home" href="/wiki/index.html">wiki</a>` +
     (crumbs ? `<span class="wiki-sep" aria-hidden="true">/</span>${crumbs}` : '') +
-    `<span class="wiki-actions">${actions}${publish}</span>` +
+    (title ? `<span class="wiki-sep" aria-hidden="true">/</span>${title}` : '') +
+    `</span>` +
+    `<span class="wiki-nav-right">${actions}${publish}</span>` +
     `</nav>`
   );
 }
@@ -165,6 +226,7 @@ export function indexDocument(options: {
 ${options.style}
 ${SITE_STYLE}
 </style>
+<script src="/static/wiki_behavior.js" defer data-wiki3-external></script>
 </head>
 <body>
 ${options.nav}

@@ -229,7 +229,12 @@ export async function renderSite(options) {
         // comes from the exporter, with a template that adds the site's own navigation.
         const html = await renderer.renderNotebook(content, siteSettings(), {
             page_title: title,
-            nav_html: navHtml({ crumbs: breadcrumbsFor(dir), actions: actionsFor(path), publishPath: pagePathOf(path) }),
+            nav_html: navHtml({
+                title,
+                crumbs: breadcrumbsFor(dir),
+                actions: actionsFor(path),
+                publishPath: pagePathOf(path),
+            }),
             site_style: SITE_STYLE,
         });
         const notebook = {
