@@ -188,6 +188,27 @@ async function publishApi(req, url) {
           body: await req.arrayBuffer(),
         }));
       }
+      case "/host/api/r2-buckets": {
+        // Read-only listing, used to tell "bucket is missing" from "no R2 subscription".
+        if (!auth) return json(401, { error: "missing bearer token" });
+        if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        return forward(await fetch(`${API}/accounts/${account}/r2/buckets`, {
+          headers: { authorization: auth },
+        }));
+      }
+      case "/host/api/r2-bucket": {
+        // Bucket creation is the one Cloudflare side effect the page can do itself
+        // after the account has an R2 subscription (that checkout is dashboard-only).
+        if (req.method !== "POST") return json(405, { error: "POST only" });
+        if (!auth) return json(401, { error: "missing bearer token" });
+        if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        if (!/^[a-z0-9][a-z0-9-]{2,62}[a-z0-9]$/.test(name)) return json(400, { error: "bad bucket name" });
+        return forward(await fetch(`${API}/accounts/${account}/r2/buckets`, {
+          method: "POST",
+          headers: { authorization: auth, "content-type": "application/json" },
+          body: JSON.stringify({ name }),
+        }));
+      }
       case "/host/api/deploy": {
         if (req.method !== "PUT") return json(405, { error: "PUT only" });
         if (!auth) return json(401, { error: "missing bearer token" });

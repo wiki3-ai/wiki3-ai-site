@@ -114,3 +114,67 @@ $("save").addEventListener("click", () => {
   localStorage.setItem(STORE, JSON.stringify({ ...saved, clientId }));
   setStatus("Saved. The Publish button on the control page is ready.");
 });
+
+// ---- blob bucket -----------------------------------------------------------
+// The blob store's bucket is created here rather than with a CLI: the token above
+// already has the permissions, and R2's own subscription is the only step Cloudflare
+// refuses to expose over the API.
+
+function setBucketStatus(text, isError = false) {
+  const el = $("bucket-status");
+  el.textContent = text;
+  el.dataset.state = isError ? "error" : "ok";
+}
+
+// Account-scoped tokens cannot list accounts, so fall back to the field.
+async function resolveAccount(auth) {
+  const typed = $("account-id").value.trim();
+  if (looksLikeAccountId(typed)) return typed;
+  const accounts = await relay("/accounts", { headers: auth }).catch(() => []);
+  return accounts[0]?.id || "";
+}
+
+$("create-bucket").addEventListener("click", async () => {
+  const token = $("token").value.trim();
+  if (!token) return setBucketStatus("Paste an API token above first.", true);
+
+  const name = $("bucket").value.trim();
+  const button = $("create-bucket");
+  button.disabled = true;
+  setBucketStatus(`Checking for "${name}"…`);
+
+  try {
+    const auth = { authorization: `Bearer ${token}` };
+    const account = await resolveAccount(auth);
+    if (!account) throw new Error("Enter your Account ID — an account-scoped token cannot list accounts");
+
+    const listed = await relay(`/r2-buckets?account=${account}`, { headers: auth });
+    if ((listed.buckets || []).some((bucket) => bucket.name === name)) {
+      setBucketStatus(`Bucket "${name}" already exists — nothing to do.`);
+      return;
+    }
+
+    setBucketStatus(`Creating "${name}"…`);
+    await relay(`/r2-bucket?account=${account}&name=${encodeURIComponent(name)}`, {
+      method: "POST",
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    setBucketStatus(`Bucket "${name}" created. The blob store can now be deployed.`);
+  } catch (e) {
+    const message = String(e.message || e);
+    // R2 answers 10042 until the account completes the subscription checkout, which
+    // has no API equivalent.
+    if (/enable R2|10042/i.test(message)) {
+      setBucketStatus(
+        "R2 is not subscribed on this account yet. Open Storage & databases → R2, " +
+        "complete the (free-tier) checkout, then press Create bucket again.",
+        true,
+      );
+    } else {
+      setBucketStatus(message, true);
+    }
+  } finally {
+    button.disabled = false;
+  }
+});

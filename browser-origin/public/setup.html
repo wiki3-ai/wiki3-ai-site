@@ -45,6 +45,18 @@ whenever the token only has OAuth Clients permissions.</p>
 <p id="status" role="status"></p>
 <div id="result"></div>
 
+<h2>Blob bucket</h2>
+<p class="muted">The blob store keeps site files in R2, named by their SHA-256. This
+creates the bucket with the same token, so nothing has to be clicked in the dashboard
+once R2 is subscribed to the account.</p>
+<p class="muted">R2 needs a subscription first — free monthly usage included, but the
+checkout is dashboard-only:
+<a href="https://dash.cloudflare.com/?to=/:account/r2/overview" target="_blank" rel="noopener">Storage &amp; databases → R2</a>.</p>
+<p><label for="bucket">Bucket name</label>
+<input id="bucket" value="wiki3-blossom" spellcheck="false" autocomplete="off"></p>
+<p><button id="create-bucket" type="button">Create bucket</button></p>
+<p id="bucket-status" role="status"></p>
+
 <details>
   <summary>Or fill the dashboard form yourself</summary>
   <p class="muted">The form has no prefill parameters, so the values are listed here.</p>
