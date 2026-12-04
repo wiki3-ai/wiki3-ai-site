@@ -11,7 +11,7 @@
 
 import { memoryStore } from "./blobs.js";
 import { backup } from "./blossom.js";
-import { buildManifest, readerSource } from "./manifest.js";
+import { buildManifest, manifestTree, readerSource } from "./manifest.js";
 
 const AUTH_URL = "https://dash.cloudflare.com/oauth2/auth";
 const RELAY = "/host/api";
@@ -439,17 +439,43 @@ async function deployAssets(files, account, workerName, onStatus) {
 // Every file is already a blob in /blossom, so the published Worker only needs the
 // path -> hash map. Re-publishing an edited page therefore uploads one blob and one
 // few-kilobyte script, and the site reads the rest from the edge cache.
+//
+// The site has an identity of its own: the sha256 of that map. It is stored as a blob
+// like everything else, which makes "has this exact site been published already?" a
+// single HEAD -- the difference between a publish that costs one request and one that
+// costs a request per file.
 async function deployManifest({ site, store, account, workerName, onStatus, onLog, commit = null }) {
   const server = `${location.origin}/blossom`;
 
-  onStatus("Uploading blobs…");
+  const manifest = buildManifest(site, { commit });
+  const tree = manifestTree(manifest.files);
+  const cid = await sha256Hex(tree);
+  manifest.cid = cid;
+
+  // `GET /blossom/<cid>` returns the tree itself, so a published site is not just a
+  // script: its index is addressable and can be read back by anything that has the CID.
+  const treeBytes = new TextEncoder().encode(tree);
+  await store.set("/.wiki3/site.json", treeBytes, "application/json");
+
   const hashes = new Map();
   for (const file of site) hashes.set(file.hash, { size: file.data.length, type: file.type });
-  // No lock: the write credential is the Cloudflare session, so the same account can
-  // keep publishing from any browser.
-  const result = await backup({ store, server, hashes });
-  if (result.failures.length) {
-    throw new Error(`blob upload failed for ${result.failures.length} file(s): ${result.failures[0][1]}`);
+  hashes.set(cid, { size: treeBytes.length, type: "application/json" });
+
+  const stored = await fetch(`${server}/${cid}`, { method: "HEAD" })
+    .then((response) => response.ok).catch(() => false);
+
+  let result = { uploaded: 0, present: hashes.size - 1, failures: [] };
+  if (stored) {
+    onStatus("Nothing new — this exact site is already stored.");
+    onLog?.(`site ${cid.slice(0, 12)} already stored; skipped ${site.length} blob check(s)`);
+  } else {
+    onStatus("Uploading blobs…");
+    // No lock: the write credential is the Cloudflare session, so the same account can
+    // keep publishing from any browser.
+    result = await backup({ store, server, hashes });
+    if (result.failures.length) {
+      throw new Error(`blob upload failed for ${result.failures.length} file(s): ${result.failures[0][1]}`);
+    }
   }
 
   // The published reader is a Worker, and a Worker may not fetch another Worker on its
@@ -461,7 +487,6 @@ async function deployManifest({ site, store, account, workerName, onStatus, onLo
     throw new Error("no public blob URL is configured (BLOB_PUBLIC_URL), so a published Worker could not read the blobs");
   }
 
-  const manifest = buildManifest(site, { commit });
   onStatus(`Publishing ${site.length} file(s)…`);
   await uploadScript(
     account,
@@ -470,7 +495,7 @@ async function deployManifest({ site, store, account, workerName, onStatus, onLo
     readerSource({ manifest, blobs }),
   );
   onLog?.(`manifest: ${site.length} path(s), ${hashes.size} blob(s), ${result.uploaded} uploaded`);
-  return { mode: "manifest", uploaded: result.uploaded, present: result.present, manifest };
+  return { mode: "manifest", uploaded: result.uploaded, present: result.present, manifest, cid };
 }
 
 // Attach the published Worker to a hostname. Cloudflare needs the zone id, and the zone
@@ -583,6 +608,7 @@ export async function publishSite({ files, options = {}, onStatus = () => {}, on
     workerName,
     account: account.name,
     mode: published.mode,
+    cid: published.cid || "",
     files: site.length,
     blobs: new Set(site.map((file) => file.hash)).size,
     uploaded: published.uploaded,

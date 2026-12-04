@@ -30,6 +30,7 @@ other path. Clients point at `<host>/blossom`.
 | `GET`/`HEAD /blossom/<sha256>` | BUD-01. Public, supports Range, lazily deletes expired blobs |
 | `DELETE /blossom/<sha256>` | BUD-12. Auth required, and only the pubkey stored in the object's metadata may delete it |
 | `GET /blossom/list/<pubkey>` | BUD-12. Public, paginated over R2 |
+| `POST /blossom/missing` | Not a BUD. `{"hashes":[sha256…]}` in, `{"missing":[…]}` out — answers "what do you not have" in one request instead of a HEAD per blob. Unauthenticated, since it says nothing a `GET` would not |
 | `OPTIONS /blossom/*` | `Access-Control-Allow-Origin: *`, allows `Authorization, Content-Type, X-SHA-256, X-Expire-Seconds, X-Content-Length, X-Content-Type` |
 
 **Paths are exactly 64 hex characters — no extension.** `^/[a-f0-9]{64}$`. So a

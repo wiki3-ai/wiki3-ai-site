@@ -210,5 +210,42 @@ const ticketCannotSteal = await fetch(`${BASE}/blossom/${hash}`, {
 check("a ticket cannot delete another identity's blob", nostrOwned.status === 200 && ticketCannotSteal.status === 403,
   `${nostrOwned.status}/${ticketCannotSteal.status}`);
 
+// One request instead of a HEAD per blob: the difference between a publish that costs
+// a round trip per file and one that costs three.
+const absentHash = "0".repeat(64);
+const missingResponse = await fetch(`${BASE}/blossom/missing`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ hashes: [hash, absentHash, "not-a-hash"] }),
+});
+const missingBody = await missingResponse.json().catch(() => ({}));
+check("missing answers with only the blobs that are absent",
+  missingResponse.ok
+    && Array.isArray(missingBody.missing)
+    && !missingBody.missing.includes(hash)
+    && missingBody.missing.includes(absentHash)
+    && !missingBody.missing.includes("not-a-hash"),
+  JSON.stringify(missingBody));
+
+// Above a couple of dozen hashes the server stops asking per blob and walks the bucket
+// listing instead, to stay inside the subrequest budget. Same answer, one round trip.
+const many = [hash, ...Array.from({ length: 40 }, (_, index) => index.toString(16).padStart(64, "a"))];
+const bulkResponse = await fetch(`${BASE}/blossom/missing`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ hashes: many }),
+});
+const bulkBody = await bulkResponse.json().catch(() => ({}));
+check("a large set is answered by listing the bucket",
+  bulkResponse.ok
+    && typeof bulkBody.listed === "number"
+    && bulkBody.checked === many.length
+    && !bulkBody.missing.includes(hash)
+    && bulkBody.missing.length === many.length - 1,
+  JSON.stringify(bulkBody).slice(0, 200));
+
+const missingGet = await fetch(`${BASE}/blossom/missing`);
+check("missing is POST only", missingGet.status === 405, String(missingGet.status));
+
 console.log(failures ? `${failures} failure(s)` : "all checks passed");
 process.exit(failures ? 1 : 0);

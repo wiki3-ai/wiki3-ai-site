@@ -8,13 +8,23 @@
 export const MANIFEST_VERSION = 1;
 
 // files: [{ path, type, data, hash }] from the content-addressed store.
-export function buildManifest(files, { publishedAt = new Date().toISOString(), commit = null, repo = null } = {}) {
+export function buildManifest(files, { publishedAt = new Date().toISOString(), commit = null, repo = null, cid = null } = {}) {
   const entries = {};
   for (const file of files) {
     if (!/^[0-9a-f]{64}$/.test(file.hash || "")) continue;
     entries[file.path] = { sha256: file.hash, size: file.data.length, type: file.type };
   }
-  return { version: MANIFEST_VERSION, publishedAt, commit, repo, files: entries };
+  // `cid` is the identity of the site: sha256 of this path -> blob map with sorted keys.
+  // `publishedAt` is deliberately outside it, so publishing the same files twice is the
+  // same site -- and so a client can ask "is this exact site already stored?" in one HEAD.
+  return { version: MANIFEST_VERSION, publishedAt, commit, repo, cid, files: entries };
+}
+
+/** The bytes a site's CID addresses: the path -> blob map, canonically ordered. */
+export function manifestTree(entries) {
+  const sorted = {};
+  for (const path of Object.keys(entries).sort()) sorted[path] = entries[path];
+  return JSON.stringify(sorted);
 }
 
 // The reader Worker. It knows no file contents, only where the blobs live, so the
@@ -26,6 +36,7 @@ const MANIFEST = ${JSON.stringify(manifest.files)};
 const BLOBS = ${JSON.stringify(String(blobs).replace(/\/+$/, ""))};
 const PUBLISHED_AT = ${JSON.stringify(publishedAt)};
 const COMMIT = ${JSON.stringify(commit)};
+const CID = ${JSON.stringify(manifest.cid || null)};
 const REPO = ${JSON.stringify(manifest.repo || null)};
 
 function pick(pathname) {
@@ -40,7 +51,7 @@ export default {
     const path = decodeURIComponent(url.pathname);
 
     if (path === "/__manifest.json") {
-      return new Response(JSON.stringify({ publishedAt: PUBLISHED_AT, commit: COMMIT, repo: REPO, files: MANIFEST }), {
+      return new Response(JSON.stringify({ cid: CID, publishedAt: PUBLISHED_AT, commit: COMMIT, repo: REPO, files: MANIFEST }), {
         headers: { "content-type": "application/json", "cache-control": "no-cache" },
       });
     }
@@ -77,6 +88,7 @@ export default {
         "x-published-by": "wiki3-browser-origin",
         "x-published-at": PUBLISHED_AT,
         "x-blob-sha256": entry.sha256,
+        ...(CID ? { "x-site-cid": CID } : {}),
         ...(COMMIT ? { "x-site-commit": COMMIT } : {}),
       },
     });

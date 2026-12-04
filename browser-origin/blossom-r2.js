@@ -33,6 +33,10 @@ export async function blossomRoute(req, env, ctx, url, verify) {
       if (req.method === "POST") return await allowLock(req, env, verify);
       return json(405, { message: "GET or POST only" });
     }
+    if (rest === "/missing") {
+      if (req.method !== "POST") return json(405, { message: "POST only" });
+      return await missing(req, env);
+    }
     if (req.method === "PUT" && rest === "/upload") return await upload(req, env, ctx, verify);
     if (req.method === "GET" && rest.startsWith("/list/")) return await list(rest.slice(6), env);
 
@@ -46,6 +50,71 @@ export async function blossomRoute(req, env, ctx, url, verify) {
   } catch (e) {
     return json(500, { message: "internal error", error: String(e) });
   }
+}
+
+// Which of these blobs is the server already holding?
+//
+// One request instead of a HEAD per blob. Republishing a 2,000-file site after one edit
+// would otherwise spend 2,000 round trips asking "have you got this?", when the answer is
+// the same size as the question and the site already knows the whole set.
+//
+// Two strategies, because a Worker has a subrequest budget: a few hashes are cheaper to
+// ask about one at a time, while a large set is answered by walking the bucket's key
+// listing (one subrequest per 1,000 keys) and intersecting. The listing is capped, and
+// anything not seen counts as missing -- the safe direction, since a redundant upload is
+// idempotent and a missing blob would break the published site.
+//
+// No authorization: blob existence is public (BUD-01 is an unauthenticated GET), so this
+// answers nothing a GET would not.
+const MISSING_LIMIT = 20000;
+const MISSING_DIRECT = 24;
+const LIST_PAGE = 1000;
+const LIST_MAX_PAGES = 30;
+
+async function missing(req, env) {
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json(400, { message: 'expected {"hashes":["<sha256>", ...]}' });
+  }
+  const candidates = Array.isArray(body?.hashes) ? body.hashes : null;
+  if (!candidates) return json(400, { message: 'hashes: ["<sha256>", ...] is required' });
+  if (candidates.length > MISSING_LIMIT) {
+    return json(413, { message: `too many hashes (limit ${MISSING_LIMIT})` });
+  }
+
+  // Anything that is not a sha256 cannot be held here, so it counts as missing rather
+  // than as an error: the caller gets a usable answer, and its own bad paths fail at
+  // upload with a message that names them.
+  const invalid = candidates.filter((hash) => !HEX64.test(hash));
+  const wanted = new Set(candidates.filter((hash) => HEX64.test(hash)));
+
+  if (wanted.size <= MISSING_DIRECT) {
+    const absent = [];
+    for (const hash of wanted) {
+      const object = await env.R2.head(hash).catch(() => null);
+      // An expired blob reads as absent, so it has to be uploaded again.
+      if (!object || isExpired(object)) absent.push(hash);
+    }
+    return json(200, { missing: absent, checked: wanted.size, invalid: invalid.length });
+  }
+
+  const found = new Set();
+  let cursor;
+  let pages = 0;
+  do {
+    const page = await env.R2.list({ limit: LIST_PAGE, cursor });
+    for (const object of page.objects) {
+      if (!wanted.has(object.key) || isExpired(object)) continue;
+      found.add(object.key);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+    pages++;
+  } while (cursor && found.size < wanted.size && pages < LIST_MAX_PAGES);
+
+  const absent = [...wanted].filter((hash) => !found.has(hash));
+  return json(200, { missing: absent, checked: wanted.size, listed: pages, invalid: invalid.length });
 }
 
 async function upload(req, env, ctx, verify) {

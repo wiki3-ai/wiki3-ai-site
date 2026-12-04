@@ -147,6 +147,29 @@ export async function lockServer({ server = "/blossom", signer } = {}) {
   return data;
 }
 
+// Which of these blobs the server does not have, in one request.
+//
+// The alternative -- a HEAD per blob -- is a round trip per file, which is the entire
+// cost of republishing a site: the bytes are already deduped, so all that happens is
+// asking "have you got this?" a thousand times. Returns null when the server does not
+// answer (older deployment), and the caller falls back to HEADs.
+async function absentHashes(base, hashes) {
+  if (!hashes.length) return new Set();
+  try {
+    const response = await fetch(`${base}/missing`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ hashes }),
+    });
+    if (!response.ok) return null;
+    const data = await response.json().catch(() => null);
+    if (!Array.isArray(data?.missing)) return null;
+    return new Set(data.missing);
+  } catch {
+    return null;
+  }
+}
+
 // Upload every blob the server does not already have. Resolves with counts rather than
 // throwing, so a partial backup still reports what happened.
 //
@@ -177,8 +200,10 @@ export async function backup({ store, server = "/blossom", signer, onProgress, l
 
   // A publish of a fresh site is one HEAD+PUT per blob; doing that serially made a
   // 30-file site take half a minute. Four in flight keeps the bucket from complaining
-  // while still finishing quickly.
+  // while still finishing quickly. The HEADs are gone entirely when the server can answer
+  // "what is missing" in one call.
   const entries = [...unique];
+  const absent = await absentHashes(base, entries.map(([hash]) => hash));
   let checked = 0;
   let cursor = 0;
 
@@ -188,8 +213,9 @@ export async function backup({ store, server = "/blossom", signer, onProgress, l
       checked++;
       onProgress?.({ done: checked, total: entries.length, hash });
       try {
-        const head = await fetch(`${base}/${hash}`, { method: "HEAD" });
-        if (head.ok) {
+        // Present means "the server told us, or it told us it has it".
+        const known = absent ? !absent.has(hash) : (await fetch(`${base}/${hash}`, { method: "HEAD" })).ok;
+        if (known) {
           present++;
           continue;
         }
