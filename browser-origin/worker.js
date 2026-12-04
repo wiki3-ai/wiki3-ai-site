@@ -226,6 +226,40 @@ async function publishApi(req, url) {
           body: JSON.stringify({ name }),
         }));
       }
+      case "/host/api/zone": {
+        // A custom domain is attached by zone id, so the hostname's zone has to be found
+        // first. `?name=wiki3.dev` rather than the site's hostname: subdomains live in
+        // the zone, they are not zones themselves.
+        if (req.method !== "GET") return json(405, { error: "GET only" });
+        if (!auth) return json(401, { error: "missing bearer token" });
+        const zoneName = url.searchParams.get("name") || "";
+        if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(zoneName)) return json(400, { error: "bad zone name" });
+        return forward(await fetch(`${API}/zones?name=${encodeURIComponent(zoneName)}`, {
+          headers: { authorization: auth },
+        }));
+      }
+      case "/host/api/worker-domain": {
+        // Attaches (or moves) a hostname to the published Worker. Cloudflare creates the
+        // DNS record and certificate for a zone in the same account.
+        if (req.method !== "PUT") return json(405, { error: "PUT only" });
+        if (!auth) return json(401, { error: "missing bearer token" });
+        if (!/^[0-9a-f]{32}$/i.test(account)) return json(400, { error: "bad account id" });
+        if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)) return json(400, { error: "bad worker name" });
+        const hostname = (url.searchParams.get("hostname") || "").toLowerCase();
+        const zoneId = url.searchParams.get("zone") || "";
+        if (!/^[a-z0-9][a-z0-9.-]{1,251}[a-z0-9]$/.test(hostname)) return json(400, { error: "bad hostname" });
+        if (!/^[0-9a-f]{32}$/i.test(zoneId)) return json(400, { error: "bad zone id" });
+        return forward(await fetch(`${API}/accounts/${account}/workers/domains`, {
+          method: "PUT",
+          headers: { authorization: auth, "content-type": "application/json" },
+          body: JSON.stringify({
+            environment: "production",
+            hostname,
+            service: name,
+            zone_id: zoneId,
+          }),
+        }));
+      }
       case "/host/api/deploy": {
         if (req.method !== "PUT") return json(405, { error: "PUT only" });
         if (!auth) return json(401, { error: "missing bearer token" });

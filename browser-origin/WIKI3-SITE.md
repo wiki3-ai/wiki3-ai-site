@@ -101,10 +101,18 @@ not bytes.
 
 ## Domains
 
-Published sites answer on `<worker>.<subdomain>.workers.dev`. The next step is mapping a
-site to a hostname, testing on **wiki3.dev**: attach a Workers custom domain
-(`PUT /accounts/{id}/workers/domains`, needs the zone id for `wiki3.dev`) after the
-script upload, and show the resulting URL instead of the workers.dev one. The relay needs
-zone lookup and the domain call; the OAuth client needs whatever scope that requires.
+Published sites answer on `<worker>.<subdomain>.workers.dev` unless a hostname is given.
+
+*Implemented*: publish's Advanced panel takes **Custom domain** and **Zone** (both
+remembered), and after the upload it looks the zone up (`GET /host/api/zone?name=…` →
+`/zones?name=…`) and attaches the hostname with `PUT /accounts/{id}/workers/domains`
+through `/host/api/worker-domain`. The status line and the result link then use
+`https://<hostname>`; a failure there is reported but not fatal, because workers.dev
+still answers.
+
+Testing is on **wiki3.dev**, so `Zone` defaults to it and any subdomain works
+(`test.wiki3.dev`). Two prerequisites live outside this code: the zone must be in the
+Cloudflare account, and the OAuth client must be allowed to read zones and manage worker
+domains — the status line says so plainly when it is not.
 
 Steps 1 and 3 are independent of 4; the reverse is not true, which is why git comes last.

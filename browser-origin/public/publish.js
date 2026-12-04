@@ -42,6 +42,9 @@ const config = () => ({
   clientId: $("client-id").value.trim() || queryClientId() || DEFAULT_CLIENT_ID,
   scopes: $("scopes").value.trim(),
   workerName: $("worker-name").value.trim() || "wiki3-site",
+  // Optional: a hostname to serve the site on, inside a zone of this account.
+  domain: $("site-domain")?.value.trim().toLowerCase() || "",
+  zone: $("site-zone")?.value.trim().toLowerCase() || "wiki3.dev",
 });
 // The assets layer serves oauth-callback.html at the extensionless path
 // (a request for the .html name gets a 307), so this is the URL to register.
@@ -397,6 +400,20 @@ async function deployManifest(files, account, workerName) {
   return { mode: "manifest", uploaded: result.uploaded, commit, manifest };
 }
 
+// Attach the published Worker to a hostname. Cloudflare needs the zone id, and the zone
+// has to be in this account; subdomains live *in* the zone, so the zone is its own field.
+async function attachDomain(account, workerName, hostname, zoneName) {
+  const zones = await api(`/zone?name=${encodeURIComponent(zoneName)}`);
+  const zone = (zones || [])[0];
+  if (!zone) throw new Error(`zone "${zoneName}" is not in this Cloudflare account`);
+  await api(
+    `/worker-domain?account=${account.id}&name=${encodeURIComponent(workerName)}` +
+    `&hostname=${encodeURIComponent(hostname)}&zone=${zone.id}`,
+    { method: "PUT" },
+  );
+  return `https://${hostname}`;
+}
+
 async function deploy() {
   const files = await snapshot();
   if (!files.length) throw new Error("Mount a folder first — there is nothing to publish.");
@@ -429,11 +446,24 @@ async function deploy() {
   }
 
   let url = "";
+  const { domain, zone } = config();
+  if (domain) {
+    try {
+      setStatus(`Attaching ${domain}…`);
+      url = await attachDomain(account, workerName, domain, zone);
+    } catch (error) {
+      // workers.dev still works, so this is reported rather than fatal.
+      log(`custom domain failed: ${error.message || error}`);
+      setStatus(`Published, but ${domain} could not be attached: ${error.message || error}`, true);
+    }
+  }
   try {
+    if (url) throw new Error("already have a URL");
     const { subdomain } = await api(`/subdomain?account=${account.id}`);
     if (subdomain) url = `https://${workerName}.${subdomain}.workers.dev`;
   } catch {
-    // workers.dev may not be enabled; the dashboard link below still works.
+    // workers.dev may not be enabled, or a custom domain already answered; the link
+    // below still works either way.
   }
 
   const result = $("publish-result");
@@ -469,6 +499,8 @@ function boot() {
   const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
   $("client-id").value = queryClientId() || saved.clientId || DEFAULT_CLIENT_ID;
   if (saved.workerName) $("worker-name").value = saved.workerName;
+  if (saved.domain && $("site-domain")) $("site-domain").value = saved.domain;
+  if (saved.zone && $("site-zone")) $("site-zone").value = saved.zone;
   if (!config().clientId) {
     setStatus("Publisher setup pending: create the OAuth client once →", false, {
       href: "/host/setup",
@@ -482,10 +514,11 @@ function boot() {
     );
   }
 
-  for (const id of ["client-id", "worker-name", "scopes"]) {
+  for (const id of ["client-id", "worker-name", "scopes", "site-domain", "site-zone"]) {
     $(id).addEventListener("change", () => {
-      const { clientId, workerName } = config();
-      localStorage.setItem(STORE, JSON.stringify({ clientId, workerName })); // ids only, never tokens
+      const { clientId, workerName, domain, zone } = config();
+      // ids and hostnames only, never tokens
+      localStorage.setItem(STORE, JSON.stringify({ clientId, workerName, domain, zone }));
     });
   }
 

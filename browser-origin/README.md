@@ -199,6 +199,8 @@ The tab opens the consent popup, then calls the relay:
 | `PUT /host/api/deploy?account=…&name=…` | Forwards the multipart Worker upload |
 | `GET /host/api/r2-buckets?account=…` | Lists R2 buckets (tells "missing bucket" from "no subscription") |
 | `POST /host/api/r2-bucket?account=…&name=…` | Creates the blob bucket |
+| `GET /host/api/zone?name=…` | Looks up the zone a hostname belongs to (custom domains need its id) |
+| `PUT /host/api/worker-domain?account=…&name=…&hostname=…&zone=…` | Attaches a hostname to the published Worker |
 | `GET /host/api/oauth-clients?account=…` | Lists OAuth clients, so a deleted/stale client ID is visible |
 | `GET /host/api/oauth-client?account=…&client_id=…` | Reads one OAuth client |
 
