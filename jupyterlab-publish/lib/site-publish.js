@@ -210,6 +210,7 @@ export async function publishSiteFromDrive(options) {
         ui.setStatus('Uploading to Cloudflare — this is the only step that needs your account…');
         const result = await publishFiles([], {
             target: 'site',
+            pointer: options.pointer ?? '',
             tree,
             store,
             onStatus: ui.setStatus,

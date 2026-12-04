@@ -80,6 +80,20 @@ Its dependencies are installed with `pnpm install`; `corepack enable` provides `
    jupyter lite build
    ```
 
+### Drafting and publishing
+
+Two deployments from this one build: the workers.dev host is the drafting site, and
+`wiki3.dev` is what readers get.
+
+```bash
+npx wrangler deploy                                # drafting site (workers.dev)
+npx wrangler deploy --config wrangler.prod.toml    # published site (wiki3.dev)
+```
+
+Syncing from the editor moves the draft. To make it live, run **Publish this site to
+wiki3.dev** from the palette; it points the published site at the same tree, which is one
+request because the pages are already in the bucket.
+
 The `Dockerfile` performs the same steps (`uv pip install` + `jupyter lite build`) and then serves
 the site with `jupyter lite serve`; build it with `docker build -t wiki3-site .`.
 

@@ -20,7 +20,7 @@ let storePromise = null;
 export function siteStore() {
     if (!storePromise) {
         storePromise = (async () => {
-            const engine = await import(`${location.origin}/wiki3/engine.js?v=5`);
+            const engine = await import(`${location.origin}/wiki3/engine.js?v=6`);
             const store = await engine.openStore({ dir: 'wiki3-site' });
             console.log(`[wiki3 site] store: ${store.backend}`);
             return store;

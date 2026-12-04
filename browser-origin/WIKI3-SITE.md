@@ -139,6 +139,30 @@ The records are per browser, like the pages. Clearing site data (JupyterLite's `
 does) is a clean slate: everything is rendered again on the next sync, which is also the
 safest failure mode.
 
+## Drafting and publishing are two sites
+
+There is one build and two deployments, sharing one bucket:
+
+| host | what it serves | who writes it |
+|---|---|---|
+| `<worker>.workers.dev` | the **draft** (`__site/draft.json`) | a sync from the editor |
+| `wiki3.dev` | the **published** site (`__site/current.json`) | "Publish this site to wiki3.dev" |
+
+`content.js` decides from the hostname (`siteOf`), so a sync can only move the draft; making
+a tree live is a separate, explicit step. It costs one request: the blobs are content
+addressed and already in the bucket, so promotion is a pointer write, and the editor can do
+it from the drafting origin with `PUT /site/current?site=prod`.
+
+Deploy the two from the same tree:
+
+```bash
+npx wrangler deploy                          # drafting host
+npx wrangler deploy --config wrangler.prod.toml   # wiki3.dev
+```
+
+They cannot be one Worker: a Worker cannot hold both a workers.dev hostname and a zone route
+for its own assets — the asset layer loops and Cloudflare answers 1042.
+
 ## The site is HTML; JavaScript is only for enhancement
 
 What a reader downloads is a finished document: cells, outputs, syntax-highlighted code

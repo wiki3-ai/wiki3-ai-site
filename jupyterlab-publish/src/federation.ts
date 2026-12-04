@@ -14,6 +14,8 @@ import { watchNotebookSaves } from './save-publish';
 
 /** The command the site's Publish button runs, and the palette offers. */
 export const PUBLISH_SITE = 'wiki3:site:publish';
+/** Point the published site (wiki3.dev) at the tree this browser has. */
+export const PUBLISH_LIVE = 'wiki3:site:live';
 
 // Type-safe window access
 const win = window as any;
@@ -117,6 +119,22 @@ const container = {
               },
             });
             palette?.addItem({ command: PUBLISH_SITE, category: 'Wiki3' });
+
+            // Drafting happens on this host; readers get wiki3.dev. Promoting is a pointer
+            // change, so it costs one request -- the pages are already in the bucket.
+            app.commands.addCommand(PUBLISH_LIVE, {
+              label: 'Publish this site to wiki3.dev',
+              caption: 'Make the tree this browser holds the published site',
+              isEnabled: () => true,
+              execute: async () => {
+                await publishSiteFromDrive({
+                  contents: app.serviceManager.contents,
+                  pointer: 'prod',
+                  onSync: () => void app.commands.execute(PUBLISH_SITE),
+                }).catch(() => undefined);
+              },
+            });
+            palette?.addItem({ command: PUBLISH_LIVE, category: 'Wiki3' });
             console.log('[wiki3-extension] Git commands and site publish registered');
 
             // A saved notebook becomes a page in this browser's site store. No request,

@@ -14,7 +14,7 @@ import originWorker, { publishApi } from "../browser-origin/worker.js";
 import { verifyEvent } from "../browser-origin/verify.js";
 import { BLOSSOM_PREFIX } from "../browser-origin/blossom.js";
 import { blossomRoute } from "../browser-origin/blossom-r2.js";
-import { currentPointer, publishPointer, serveContent } from "./content.js";
+import { currentPointer, publishPointer, serveContent, siteOf } from "./content.js";
 
 // The OAuth popup lands here. Cloudflare redirects with `?code=…&state=…`, and the page
 // hands them to the window that opened it; nothing is stored.
@@ -245,15 +245,18 @@ export default {
     // The site's own content: pages and notebooks live in the bucket, and who may change
     // them is decided by the Cloudflare account doing the changing.
     if (url.pathname === "/site/current") {
+      // Which site: the drafting host moves the draft, the published host the published
+      // one, and `?site=` lets the editor promote a tree from where it is editing.
+      const site = siteOf(url, url.searchParams.get("site"));
       if (req.method === "GET") {
-        return new Response(JSON.stringify(await currentPointer(env)), {
+        return new Response(JSON.stringify(await currentPointer(env, site)), {
           headers: { "content-type": "application/json", "cache-control": "no-store" },
         });
       }
-      if (req.method === "PUT") return publishPointer(req, env, verifyEvent);
+      if (req.method === "PUT") return publishPointer(req, env, verifyEvent, site);
       return new Response("GET or PUT only\n", { status: 405, headers: { allow: "GET, PUT" } });
     }
-    const published = await serveContent(req, env, url);
+    const published = await serveContent(req, env, url, siteOf(url));
     if (published) return published;
 
     return env.SITE.fetch(req);

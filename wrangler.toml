@@ -1,4 +1,5 @@
-# The wiki3.ai site, deployed as a Worker so the page can publish.
+# The **drafting** site: where the editor runs and where a sync writes. Readers get
+# wiki3.dev, deployed from wrangler.prod.toml -- same code, same bucket, different pointer.
 #
 # Why a Worker and not plain static hosting: publishing needs `POST /host/api/*` as a
 # same-origin relay (Cloudflare's API sends no CORS headers) and `/blossom/*` as a blob
@@ -36,7 +37,7 @@ DEFAULT_EXPIRE_SECONDS = ""
 # Empty means the site serves its deployed assets and nothing can change that from a page.
 SITE_PUBLISHERS = "cf:2ade9b65542e01b468b8ecb5f446ae80"
 
-# Uncomment once the wiki3.dev zone is in this account (needs the zone, not just DNS):
-# [[routes]]
-# pattern = "wiki3.dev/*"
-# zone_name = "wiki3.dev"
+# The drafting site: this Worker's workers.dev host, and nothing else. Readers get a
+# separate deployment (wrangler.prod.toml) on wiki3.dev, because a Worker cannot hold both
+# a workers.dev hostname and a zone route for its own assets (the asset layer loops, 1042).
+workers_dev = true

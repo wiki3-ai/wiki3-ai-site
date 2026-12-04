@@ -1,0 +1,34 @@
+# The **published** site: what readers get on wiki3.dev.
+#
+# Same code, same bucket and the same build as the drafting Worker; only this Worker's
+# pointer is different. `content.js` reads `__site/current.json` on a zone host and
+# `__site/draft.json` on a workers.dev host, so a sync from the editor cannot change what
+# readers see -- promoting is one authenticated request from the drafting host.
+#
+# Deploy from the repository root:
+#   npx wrangler deploy --config wrangler.prod.toml
+name = "wiki3-site"
+main = "wiki3-site/worker.js"
+compatibility_date = "2026-10-01"
+
+[assets]
+directory = "./docs"
+binding = "SITE"
+run_worker_first = true
+
+[[r2_buckets]]
+binding = "R2"
+bucket_name = "wiki3-blossom"
+
+# Readers only; no workers.dev hostname and no cron (the drafting deployment sweeps).
+workers_dev = false
+
+[[routes]]
+pattern = "wiki3.dev/*"
+zone_name = "wiki3.dev"
+
+[vars]
+BLOB_PUBLIC_URL = "https://pub-faeb8cf28e8744878fabe925830618a1.r2.dev"
+ALLOWED_PUBKEYS = ""
+DEFAULT_EXPIRE_SECONDS = ""
+SITE_PUBLISHERS = "cf:2ade9b65542e01b468b8ecb5f446ae80"

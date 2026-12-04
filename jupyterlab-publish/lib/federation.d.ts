@@ -9,6 +9,8 @@
  */
 /** The command the site's Publish button runs, and the palette offers. */
 export declare const PUBLISH_SITE = "wiki3:site:publish";
+/** Point the published site (wiki3.dev) at the tree this browser has. */
+export declare const PUBLISH_LIVE = "wiki3:site:live";
 declare const container: {
     init: (sharedScope: any) => Promise<void>;
     get: (module: string) => Promise<() => Promise<{

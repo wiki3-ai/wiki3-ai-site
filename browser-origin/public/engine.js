@@ -478,7 +478,7 @@ async function deployAssets(files, account, workerName, onStatus) {
 // without reading every file: a republish only fetches the pages whose ETag moved and
 // takes the rest of the hashes from its own record. `load` becomes the fallback for a blob
 // the server has lost -- the bytes are still reachable at their path.
-async function deployManifest({ site, tree, store, account, workerName, onStatus, onLog, commit = null, load, fallback = null, target = "worker" }) {
+async function deployManifest({ site, tree, store, account, workerName, onStatus, onLog, commit = null, load, fallback = null, target = "worker", pointer = "" }) {
   const server = `${location.origin}/blossom`;
 
   const manifestInput = tree
@@ -530,7 +530,10 @@ async function deployManifest({ site, tree, store, account, workerName, onStatus
     onStatus(`Making ${count} file(s) live…`);
     const ticket = await sessionTicket(server);
     if (!ticket) throw new Error("Cloudflare sign-in did not produce a ticket, so the site cannot be updated.");
-    const response = await fetch(`${location.origin}/site/current`, {
+    // Whichever site this is being pointed at: the draft (the host the editor runs on) or
+    // the published one (wiki3.dev), promoted from here because this is where the drive is.
+    const pointerQuery = pointer === "prod" || pointer === "draft" ? `?site=${pointer}` : "";
+    const response = await fetch(`${location.origin}/site/current${pointerQuery}`, {
       method: "PUT",
       headers: { authorization: `Ticket ${ticket}`, "content-type": "application/json" },
       body: JSON.stringify({ cid }),
@@ -683,6 +686,7 @@ export async function publishSite({ files, options = {}, onStatus = () => {}, on
       load,
       fallback: options.fallback || null,
       target,
+      pointer: options.pointer || "",
     });
   } catch (error) {
     // Shipping the files inline is a way to get a Worker deployed without a blob store.

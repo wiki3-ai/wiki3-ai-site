@@ -179,6 +179,12 @@ function showPreview(site: RenderedSite, path?: string, load?: (path: string) =>
 
 export interface PublishSiteOptions {
   contents: ContentsLike;
+  /**
+   * Which site to point at. The drafting host's own content is what syncing moves; `prod`
+   * promotes that same tree to the published site (wiki3.dev), which is a pointer change
+   * and uploads nothing new.
+   */
+  pointer?: 'draft' | 'prod';
   /** Render and store, but do not touch Cloudflare. */
   previewOnly?: boolean;
   /** Re-draw the "not synced" badge; the caller owns what clicking it does. */
@@ -251,6 +257,7 @@ export async function publishSiteFromDrive(options: PublishSiteOptions): Promise
     ui.setStatus('Uploading to Cloudflare — this is the only step that needs your account…');
     const result = await publishFiles([], {
       target: 'site',
+      pointer: options.pointer ?? '',
       tree,
       store,
       onStatus: ui.setStatus,

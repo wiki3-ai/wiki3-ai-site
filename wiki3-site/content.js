@@ -14,11 +14,29 @@
 
 import { HEX64, authorize, isExpired, json } from "../browser-origin/blossom.js";
 
-const POINTER_KEY = "__site/current.json";
+// Two pointers, one bucket. The drafting site (a workers.dev host) and the published one
+// (wiki3.dev) are the same Worker but not the same content: syncing from the editor moves
+// the draft, and only an explicit promotion moves what readers see.
+const POINTERS = {
+  prod: "__site/current.json",
+  draft: "__site/draft.json",
+};
 const TREE_TTL_MS = 20000;
 
-// One entry per isolate, because every request would otherwise cost an R2 read.
-let cached = { at: 0, cid: null, tree: null };
+// One entry per site per isolate, because every request would otherwise cost an R2 read.
+const cache = new Map();
+
+/**
+ * Which site a request belongs to: the drafting host, or the one readers use.
+ *
+ * A `?site=` override exists because the promotion has to be written from the drafting
+ * origin -- that is where the editor and its drive live -- and it must be allowed to name
+ * the published site explicitly.
+ */
+export function siteOf(url, override) {
+  if (override === "prod" || override === "draft") return override;
+  return url.hostname.endsWith(".workers.dev") ? "draft" : "prod";
+}
 
 /** Who may point this site at a new tree. Empty means nobody: deploy the assets instead. */
 function publishers(env) {
@@ -49,21 +67,22 @@ function mayPublish(identity, allowed) {
   return false;
 }
 
-async function readPointer(env) {
-  const object = await env.R2.get(POINTER_KEY);
+async function readPointer(env, site) {
+  const object = await env.R2.get(POINTERS[site] || POINTERS.prod);
   if (!object) return null;
   const pointer = await object.json().catch(() => null);
   return pointer && HEX64.test(pointer.cid || "") ? pointer : null;
 }
 
 /** The live tree: { path: { sha256, size, type } }, or null when nothing is published. */
-async function currentTree(env) {
+async function currentTree(env, site) {
   const now = Date.now();
+  const cached = cache.get(site) || { at: 0, cid: null, tree: null };
   if (now - cached.at < TREE_TTL_MS) return cached.tree;
 
-  const pointer = await readPointer(env);
+  const pointer = await readPointer(env, site);
   if (!pointer) {
-    cached = { at: now, cid: null, tree: null };
+    cache.set(site, { at: now, cid: null, tree: null });
     return null;
   }
   if (cached.cid === pointer.cid) {
@@ -73,7 +92,7 @@ async function currentTree(env) {
 
   const object = await env.R2.get(pointer.cid);
   if (!object) {
-    cached = { at: now, cid: null, tree: null };
+    cache.set(site, { at: now, cid: null, tree: null });
     return null;
   }
   const bytes = new Uint8Array(await object.arrayBuffer());
@@ -82,12 +101,13 @@ async function currentTree(env) {
   if (actual !== pointer.cid) {
     // The blob under this key is not the tree the pointer names. Refuse rather than serve
     // a site made of someone else's paths.
-    cached = { at: now, cid: null, tree: null };
+    cache.set(site, { at: now, cid: null, tree: null });
     return null;
   }
 
-  cached = { at: now, cid: pointer.cid, tree: JSON.parse(new TextDecoder().decode(bytes)) };
-  return cached.tree;
+  const tree = JSON.parse(new TextDecoder().decode(bytes));
+  cache.set(site, { at: now, cid: pointer.cid, tree });
+  return tree;
 }
 
 /** Requests arrive without the extension the build gave the file, so try the usual forms. */
@@ -105,9 +125,9 @@ function pick(tree, pathname) {
  * Serve a published page, or return null so the caller falls through to the assets.
  * The blob's own hash is the ETag, so a page is revalidated without being re-sent.
  */
-export async function serveContent(req, env, url) {
+export async function serveContent(req, env, url, site = siteOf(url)) {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
-  const tree = await currentTree(env);
+  const tree = await currentTree(env, site);
   if (!tree) return null;
 
   const pathname = decodeURIComponent(url.pathname);
@@ -143,7 +163,7 @@ export async function serveContent(req, env, url) {
       // Short, because republishing is meant to be immediate and happens in this browser.
       "cache-control": "public, max-age=60",
       etag,
-      "x-site-cid": cached.cid,
+      "x-site-cid": (cache.get(site) || {}).cid,
       "x-site-path": hit.path,
     },
   });
@@ -157,7 +177,7 @@ export async function serveContent(req, env, url) {
  * from a Cloudflare access token, and the identity it carries has to be listed in
  * SITE_PUBLISHERS -- i.e. the authorising account is the account that owns this site.
  */
-export async function publishPointer(req, env, verify) {
+export async function publishPointer(req, env, verify, site = "prod") {
   const auth = await authorize(req, env, verify, { actions: ["publish"] });
   if (!auth.ok) return json(auth.status, { message: auth.error });
 
@@ -180,17 +200,19 @@ export async function publishPointer(req, env, verify) {
   const object = await env.R2.get(cid);
   if (!object) return json(404, { message: `no tree blob ${cid} in the bucket — publish the blobs first` });
 
-  const pointer = { cid, publishedAt: new Date().toISOString(), by: auth.identity };
-  await env.R2.put(POINTER_KEY, JSON.stringify(pointer), {
+  const pointer = { cid, publishedAt: new Date().toISOString(), by: auth.identity, site };
+  await env.R2.put(POINTERS[site], JSON.stringify(pointer), {
     httpMetadata: { contentType: "application/json" },
   });
-  cached = { at: 0, cid: null, tree: null };
+  cache.delete(site);
 
   return json(200, pointer);
 }
 
 /** The pointer without the tree: what GET /site/current answers. */
-export async function currentPointer(env) {
-  const pointer = await readPointer(env);
-  return pointer ? { cid: pointer.cid, publishedAt: pointer.publishedAt } : { cid: null };
+export async function currentPointer(env, site = "prod") {
+  const pointer = await readPointer(env, site);
+  return pointer
+    ? { cid: pointer.cid, publishedAt: pointer.publishedAt, site }
+    : { cid: null, site };
 }

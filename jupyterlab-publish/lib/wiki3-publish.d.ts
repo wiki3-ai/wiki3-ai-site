@@ -17,6 +17,8 @@ export interface BundleFile {
     type?: string;
 }
 export interface Wiki3Options {
+    /** `prod` promotes the tree to the published site; empty means this host's own content. */
+    pointer?: 'draft' | 'prod' | '';
     /** Defaults to the notebook title, slugged. */
     workerName?: string;
     /** Optional hostname to serve the published page on, in `zone`. */
